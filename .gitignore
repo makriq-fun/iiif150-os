@@ -1,0 +1,18 @@
+# Build artifacts and external sources
+/.build/
+/out/
+/linux-7.1/
+/modules-out/
+/repack*/
+/initramfs-*/
+*.img
+*.dtimg
+*.dtbo
+*.dtb
+*.cpio
+*.cpio.gz
+*.log
+*.bin
+result
+result-*
+.DS_Store

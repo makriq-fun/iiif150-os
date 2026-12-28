@@ -1,0 +1,167 @@
+#!/bin/sh
+export PATH=/sbin:/bin
+
+# Security default: rescue telnetd is OFF unless built with ENABLE_RESCUE_TELNET=1
+# or explicitly requested on userdata via /boot/FORCE_RESCUE_TELNET.
+ENABLE_RESCUE_TELNET="${ENABLE_RESCUE_TELNET:-0}"
+
+mount -t proc proc /proc 2>/dev/null
+mount -t sysfs sysfs /sys 2>/dev/null
+mount -t devtmpfs devtmpfs /dev 2>/dev/null || mount -t tmpfs -o mode=0755 tmpfs /dev 2>/dev/null
+mkdir -p /dev/pts /dev/shm /run /sys/kernel/config /sys/fs/pstore /tmp /newroot
+mount -t devpts -o gid=5,mode=620,ptmxmode=0666 devpts /dev/pts 2>/dev/null
+mount -t tmpfs -o mode=0755 tmpfs /run 2>/dev/null
+mount -t tmpfs -o mode=1777 tmpfs /dev/shm 2>/dev/null
+mount -t configfs configfs /sys/kernel/config 2>/dev/null
+mount -t pstore pstore /sys/fs/pstore 2>/dev/null
+
+[ -e /dev/null ]    || mknod -m 666 /dev/null c 1 3
+[ -e /dev/zero ]    || mknod -m 666 /dev/zero c 1 5
+[ -e /dev/console ] || mknod -m 600 /dev/console c 5 1
+[ -e /dev/kmsg ]    || mknod -m 600 /dev/kmsg c 1 11
+[ -e /dev/ptmx ]    || mknod -m 666 /dev/ptmx c 5 2
+
+LOG=/tmp/initramfs.log
+log() {
+  echo "[ml71-init $(cut -d' ' -f1 /proc/uptime 2>/dev/null)] $*" >> "$LOG"
+  echo "[ml71-init] $*" > /dev/kmsg 2>/dev/null || true
+}
+
+log "=== IIIF150 R2022 Linux 7.1 initramfs ==="
+log "kernel=$(uname -a)"
+mdev -s 2>>"$LOG" || true
+
+# Bring up USB Composite Gadget: RNDIS (usb0) + ACM serial (ttyGS0)
+setup_usb() {
+  G=/sys/kernel/config/usb_gadget/g1
+  UDC=""
+  for i in $(seq 1 15); do
+    UDC=$(ls /sys/class/udc 2>/dev/null | head -n 1)
+    [ -n "$UDC" ] && break
+    sleep 0.3
+  done
+  log "UDC=$UDC"
+  [ -z "$UDC" ] && return 1
+
+  mkdir -p "$G"
+  echo 0x1d6b > "$G/idVendor"
+  echo 0x0104 > "$G/idProduct"
+  echo 0x0200 > "$G/bcdUSB"
+  echo 0x0100 > "$G/bcdDevice"
+  echo 0xEF   > "$G/bDeviceClass"
+  echo 0x02   > "$G/bDeviceSubClass"
+  echo 0x01   > "$G/bDeviceProtocol"
+
+  mkdir -p "$G/strings/0x409"
+  echo "IIIF150-R2022-01" > "$G/strings/0x409/serialnumber"
+  echo "IIIF150"          > "$G/strings/0x409/manufacturer"
+  echo "R2022 NixOS 7.1"  > "$G/strings/0x409/product"
+
+  mkdir -p "$G/configs/b.1/strings/0x409"
+  echo "RNDIS+ACM" > "$G/configs/b.1/strings/0x409/configuration"
+  echo 500 > "$G/configs/b.1/MaxPower"
+
+  mkdir -p "$G/functions/rndis.usb0"
+  mkdir -p "$G/functions/acm.gs0"
+  ln -sf "$G/functions/rndis.usb0" "$G/configs/b.1/f1"
+  ln -sf "$G/functions/acm.gs0"    "$G/configs/b.1/f2"
+
+  echo "$UDC" > "$G/UDC" 2>>"$LOG" || log "UDC bind failed"
+  sleep 0.8
+  mdev -s 2>>"$LOG" || true
+
+  NETIF=""
+  for i in $(seq 1 10); do
+    for n in usb0 rndis0; do
+      if [ -d "/sys/class/net/$n" ]; then NETIF="$n"; break; fi
+    done
+    [ -n "$NETIF" ] && break
+    sleep 0.3
+  done
+  log "NETIF=$NETIF"
+  if [ -n "$NETIF" ]; then
+    ip link set "$NETIF" up 2>>"$LOG" || true
+    ip addr add 10.150.0.2/24 dev "$NETIF" 2>>"$LOG" || true
+  fi
+}
+
+setup_usb || log "USB setup failed"
+
+rescue_shell() {
+  REASON="$1"
+  log "RESCUE: $REASON"
+  if [ "$ENABLE_RESCUE_TELNET" = "1" ] || [ -e /newroot/boot/FORCE_RESCUE_TELNET ]; then
+    log "WARNING: opt-in rescue telnetd enabled on 10.150.0.2:23"
+    telnetd -l /bin/sh 2>/dev/null || true
+  else
+    log "Rescue shell available on USB ACM serial (/dev/ttyGS0). Telnet is disabled by default."
+  fi
+  while true; do
+    if [ -c /dev/ttyGS0 ]; then
+      echo "" > /dev/ttyGS0 2>/dev/null || true
+      echo "=== IIIF150 RESCUE: $REASON ===" > /dev/ttyGS0 2>/dev/null || true
+      setsid /bin/sh -i < /dev/ttyGS0 > /dev/ttyGS0 2>&1
+    fi
+    sleep 1
+  done
+}
+
+# Find userdata partition by PARTNAME=userdata (fallback /dev/sdc44)
+ROOTDEV=""
+i=0
+while [ "$i" -lt 20 ]; do
+  mdev -s 2>/dev/null || true
+  for u in /sys/class/block/*/uevent; do
+    if grep -q '^PARTNAME=userdata$' "$u" 2>/dev/null; then
+      devname=$(grep '^DEVNAME=' "$u" | cut -d= -f2)
+      if [ -b "/dev/$devname" ]; then
+        ROOTDEV="/dev/$devname"
+        break
+      fi
+    fi
+  done
+  [ -n "$ROOTDEV" ] && break
+  if [ -b /dev/sdc44 ]; then
+    ROOTDEV="/dev/sdc44"
+    break
+  fi
+  i=$((i + 1))
+  sleep 0.5
+done
+
+log "ROOTDEV=$ROOTDEV"
+[ -n "$ROOTDEV" ] || rescue_shell "userdata block device not found"
+
+mount -t ext4 -o rw,noatime "$ROOTDEV" /newroot 2>>"$LOG" || rescue_shell "failed to mount $ROOTDEV"
+
+mkdir -p /newroot/var/log/pstore-prev
+cp -a /sys/fs/pstore/* /newroot/var/log/pstore-prev/ 2>/dev/null || true
+cp "$LOG" /newroot/var/log/initramfs.log 2>/dev/null || true
+
+if [ -e /newroot/boot/FORCE_RESCUE ] || [ -e /newroot/boot/FORCE_RESCUE_TELNET ]; then
+  rescue_shell "FORCE_RESCUE flag present"
+fi
+
+# Prefer NixOS stage-2 init if installed; fallback to standard /sbin/init
+# Note: check -L on profiles/system (its target is an absolute /nix/store/... path,
+# which only resolves after switch_root!).
+INIT_BIN=""
+if [ -L /newroot/nix/var/nix/profiles/system ] || [ -e /newroot/nix/var/nix/profiles/system ]; then
+  INIT_BIN="/nix/var/nix/profiles/system/init"
+elif [ -x /newroot/sbin/init ] || [ -L /newroot/sbin/init ]; then
+  INIT_BIN="/sbin/init"
+else
+  rescue_shell "no NixOS or /sbin/init found on $ROOTDEV"
+fi
+
+log "Switching root to $ROOTDEV ($INIT_BIN)"
+cp "$LOG" /newroot/var/log/initramfs.log 2>/dev/null || true
+
+mkdir -p /newroot/proc /newroot/sys /newroot/dev /newroot/run
+mount --move /proc /newroot/proc
+mount --move /sys  /newroot/sys
+mount --move /dev  /newroot/dev
+mount --move /run  /newroot/run
+
+exec /bin/busybox switch_root /newroot "$INIT_BIN"
+rescue_shell "switch_root failed!"
