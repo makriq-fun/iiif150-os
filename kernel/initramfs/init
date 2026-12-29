@@ -132,7 +132,57 @@ done
 log "ROOTDEV=$ROOTDEV"
 [ -n "$ROOTDEV" ] || rescue_shell "userdata block device not found"
 
-mount -t ext4 -o rw,noatime "$ROOTDEV" /newroot 2>>"$LOG" || rescue_shell "failed to mount $ROOTDEV"
+FSTYPE="$(blkid "$ROOTDEV" 2>/dev/null | sed -n 's/.*TYPE="\([^"]*\)".*/\1/p' | head -n 1)"
+log "ROOTDEV=$ROOTDEV FSTYPE=${FSTYPE:-unknown}"
+
+BTRFS_OPTS="rw,noatime,compress=zstd:3,ssd,discard=async,space_cache=v2"
+MOUNTED=0
+
+try_mount_btrfs() {
+  if mount -t btrfs -o "${BTRFS_OPTS},subvol=@" "$ROOTDEV" /newroot 2>>"$LOG"; then
+    MOUNTED=1
+    log "Mounted $ROOTDEV as btrfs (subvol=@)"
+    # Mount separate @nix and @var-log subvolumes when present so switch_root
+    # resolves /nix/var/nix/profiles/system and initramfs logs land in @var-log.
+    mkdir -p /newroot/nix /newroot/var/log
+    if mount -t btrfs -o "${BTRFS_OPTS},subvol=@nix" "$ROOTDEV" /newroot/nix 2>>"$LOG"; then
+      log "Mounted btrfs subvol=@nix at /newroot/nix"
+    fi
+    if mount -t btrfs -o "${BTRFS_OPTS},subvol=@var-log" "$ROOTDEV" /newroot/var/log 2>>"$LOG"; then
+      log "Mounted btrfs subvol=@var-log at /newroot/var/log"
+    fi
+    return 0
+  fi
+  if mount -t btrfs -o "$BTRFS_OPTS" "$ROOTDEV" /newroot 2>>"$LOG"; then
+    MOUNTED=1
+    log "Mounted $ROOTDEV as btrfs (top-level)"
+    return 0
+  fi
+  return 1
+}
+
+try_mount_ext4() {
+  if mount -t ext4 -o rw,noatime "$ROOTDEV" /newroot 2>>"$LOG"; then
+    MOUNTED=1
+    log "Mounted $ROOTDEV as ext4"
+    return 0
+  fi
+  return 1
+}
+
+case "$FSTYPE" in
+  btrfs)
+    try_mount_btrfs || try_mount_ext4 || true
+    ;;
+  ext4)
+    try_mount_ext4 || try_mount_btrfs || true
+    ;;
+  *)
+    try_mount_btrfs || try_mount_ext4 || true
+    ;;
+esac
+
+[ "$MOUNTED" -eq 1 ] || rescue_shell "failed to mount $ROOTDEV (fstype=${FSTYPE:-unknown})"
 
 mkdir -p /newroot/var/log/pstore-prev
 cp -a /sys/fs/pstore/* /newroot/var/log/pstore-prev/ 2>/dev/null || true
