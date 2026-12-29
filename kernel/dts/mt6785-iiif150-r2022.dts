@@ -84,6 +84,58 @@
 		scp_sramSize = <0xc0000>;
 	};
 
+	/*
+	 * PSCI 1.1 CPU idle states (adapted from eyesblue/begonia-linux patch 0199).
+	 * Only per-core cpu-off (0x00010001) is enabled; cluster-off (0x01010001)
+	 * stays disabled because stock MT6785 ATF boot-loops without vendor MCDI/SPM.
+	 * Broadcast timer for local-timer-stop is systimer (timer@10017000).
+	 */
+	cpus {
+		idle-states {
+			entry-method = "psci";
+
+			cpu_off_l: cpu-off-l {
+				compatible = "arm,idle-state";
+				arm,psci-suspend-param = <0x00010001>;
+				local-timer-stop;
+				entry-latency-us = <50>;
+				exit-latency-us = <100>;
+				min-residency-us = <1600>;
+			};
+
+			cpu_off_b: cpu-off-b {
+				compatible = "arm,idle-state";
+				arm,psci-suspend-param = <0x00010001>;
+				local-timer-stop;
+				entry-latency-us = <50>;
+				exit-latency-us = <100>;
+				min-residency-us = <1400>;
+			};
+
+			cluster_off_l: cluster-off-l {
+				compatible = "arm,idle-state";
+				/* Keep disabled: stock MT6785 ATF boot-loops on 0x01010001 */
+				status = "disabled";
+				arm,psci-suspend-param = <0x01010001>;
+				local-timer-stop;
+				entry-latency-us = <100>;
+				exit-latency-us = <200>;
+				min-residency-us = <12500>;
+			};
+
+			cluster_off_b: cluster-off-b {
+				compatible = "arm,idle-state";
+				/* Keep disabled: stock MT6785 ATF boot-loops on 0x01010001 */
+				status = "disabled";
+				arm,psci-suspend-param = <0x01010001>;
+				local-timer-stop;
+				entry-latency-us = <100>;
+				exit-latency-us = <200>;
+				min-residency-us = <12500>;
+			};
+		};
+	};
+
 	soc {
 		btif: btif@1100c000 {
 			compatible = "mediatek,btif";
@@ -588,41 +640,49 @@
 &cpu0 {
 	proc-supply = <&mt6359_vproc2_buck_reg>;
 	#cooling-cells = <2>;
+	cpu-idle-states = <&cpu_off_l &cluster_off_l>;
 };
 
 &cpu1 {
 	proc-supply = <&mt6359_vproc2_buck_reg>;
 	#cooling-cells = <2>;
+	cpu-idle-states = <&cpu_off_l &cluster_off_l>;
 };
 
 &cpu2 {
 	proc-supply = <&mt6359_vproc2_buck_reg>;
 	#cooling-cells = <2>;
+	cpu-idle-states = <&cpu_off_l &cluster_off_l>;
 };
 
 &cpu3 {
 	proc-supply = <&mt6359_vproc2_buck_reg>;
 	#cooling-cells = <2>;
+	cpu-idle-states = <&cpu_off_l &cluster_off_l>;
 };
 
 &cpu4 {
 	proc-supply = <&mt6359_vproc2_buck_reg>;
 	#cooling-cells = <2>;
+	cpu-idle-states = <&cpu_off_l &cluster_off_l>;
 };
 
 &cpu5 {
 	proc-supply = <&mt6359_vproc2_buck_reg>;
 	#cooling-cells = <2>;
+	cpu-idle-states = <&cpu_off_l &cluster_off_l>;
 };
 
 &cpu6 {
 	proc-supply = <&mt6359_vproc1_buck_reg>;
 	#cooling-cells = <2>;
+	cpu-idle-states = <&cpu_off_b &cluster_off_b>;
 };
 
 &cpu7 {
 	proc-supply = <&mt6359_vproc1_buck_reg>;
 	#cooling-cells = <2>;
+	cpu-idle-states = <&cpu_off_b &cluster_off_b>;
 };
 
 &efuse {

@@ -27,6 +27,18 @@ in
       description = "CPU frequency governor applied across Cortex-A55 and Cortex-A76 clusters.";
     };
 
+    cpuIdle = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = ''
+          Enable deep PSCI CPU idle states (cpu-off, 0x00010001) on all CPU cores
+          via cpuidle sysfs after boot (masterxq/linux registers PSCI states disabled
+          by default unless cpuidle_psci.states_on=1 is passed).
+        '';
+      };
+    };
+
     preloadModules = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [
@@ -183,6 +195,11 @@ in
           if [ -r "$c/cpuinfo_min_freq" ] && [ -w "$c/scaling_min_freq" ]; then
             cat "$c/cpuinfo_min_freq" > "$c/scaling_min_freq" 2>/dev/null || true
           fi
+        done
+        # Enable/disable PSCI deep CPU idle states (state1+ = cpu-off) declaratively
+        IDLE_DISABLE=${if hwCfg.cpuIdle.enable then "0" else "1"}
+        for st in /sys/devices/system/cpu/cpu*/cpuidle/state[1-9]*/disable; do
+          [ -w "$st" ] && echo "$IDLE_DISABLE" > "$st" 2>/dev/null || true
         done
       '';
     };

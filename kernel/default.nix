@@ -181,9 +181,11 @@ let
   initramfs = mkInitramfs { enableRescueTelnet = false; };
   initramfsRescueTelnet = mkInitramfs { enableRescueTelnet = true; };
 
-  # Full Linux 7.3.11 LTS kernel (Image + modules + DTB) compiled with Clang 21 (ARCH=arm64 LLVM=1)
-  kernel = pkgs.stdenvNoCC.mkDerivation {
-    pname = "linux-iiif150-r2022";
+  # Full Linux 7.3.11 LTS kernel (Image + modules) compiled with Clang 21 (ARCH=arm64 LLVM=1).
+  # Decoupled from dtsFile/deviceTree so Device Tree edits repack boot.img in seconds without
+  # triggering a full kernel rebuild.
+  kernelBuild = pkgs.stdenvNoCC.mkDerivation {
+    pname = "linux-iiif150-r2022-image";
     version = kernelTag;
     src = kernelSrc;
 
@@ -230,10 +232,6 @@ let
         patch -p1 < "$p"
       done
 
-      cp ${dtsFile} arch/arm64/boot/dts/mediatek/mt6785-iiif150-r2022.dts
-      if ! grep -q "mt6785-iiif150-r2022.dtb" arch/arm64/boot/dts/mediatek/Makefile; then
-        echo 'dtb-$(CONFIG_ARCH_MEDIATEK) += mt6785-iiif150-r2022.dtb' >> arch/arm64/boot/dts/mediatek/Makefile
-      fi
       patchShebangs scripts/ tools/
     '';
 
@@ -283,8 +281,6 @@ let
       gzip -n -9 -c "$out/Image" > "$out/Image.gz"
       cp build/.config "$out/config"
       cp build/include/config/kernel.release "$out/kernel.release"
-      cp ${deviceTree}/mt6785-iiif150-r2022.dtb "$out/"
-      cp ${deviceTree}/mt6785-iiif150-r2022.dtimg "$out/"
 
       make O="$PWD/build" ARCH=arm64 LLVM=1 \
         STRIP="${llvm.llvm}/bin/llvm-strip" \
@@ -306,13 +302,31 @@ let
     };
   };
 
+  # Combined kernel + Device Tree output (preserves all expected paths while keeping DTS fast to iterate)
+  kernel = pkgs.runCommand "linux-iiif150-r2022-${kernelTag}" {
+    passthru = {
+      inherit kernelBuild;
+      src = kernelSrc;
+    };
+    meta = kernelBuild.meta;
+  } ''
+    mkdir -p "$out"
+    ln -s ${kernelBuild}/Image "$out/Image"
+    ln -s ${kernelBuild}/Image.gz "$out/Image.gz"
+    ln -s ${kernelBuild}/config "$out/config"
+    ln -s ${kernelBuild}/kernel.release "$out/kernel.release"
+    ln -s ${kernelBuild}/lib "$out/lib"
+    ln -s ${deviceTree}/mt6785-iiif150-r2022.dtb "$out/mt6785-iiif150-r2022.dtb"
+    ln -s ${deviceTree}/mt6785-iiif150-r2022.dtimg "$out/mt6785-iiif150-r2022.dtimg"
+  '';
+
   # Standalone kernel modules output (lightweight closure for deploying to /lib/modules).
   # Verified on Linux 7.3.11 + Clang 21 + pahole 1.32: split module .BTF validates cleanly
   # (no "BPF: Invalid name / -22" errors on nf_defrag_ipv4, libchacha, etc.) and allows
   # netfilter/other modules to register BPF kfuncs alongside full vmlinux BTF.
   kernelModules = pkgs.runCommand "linux-iiif150-r2022-modules" {} ''
     mkdir -p "$out/lib"
-    cp -a ${kernel}/lib/modules "$out/lib/modules"
+    cp -a ${kernelBuild}/lib/modules "$out/lib/modules"
   '';
 
   # Complete Android v2 boot.img + empty.dtbo ready to flash via BROM
@@ -322,7 +336,7 @@ let
     } ''
       mkdir -p "$out"
       python3 ${packBootimg} bootimg \
-        --kernel ${kernel}/Image.gz \
+        --kernel ${kernelBuild}/Image.gz \
         --ramdisk ${rd}/ramdisk.cpio.gz \
         --dtb ${deviceTree}/mt6785-iiif150-r2022.dtimg \
         --output "$out/boot.img"
