@@ -6,7 +6,7 @@
 let
   kernelVersion = "7.3.11";
   kernelRev = "a5fbce99472a6b68ddc7502a33580e4e445e4052";
-  kernelTag = "7.3.11-r1";
+  kernelTag = "7.3.11-r2";
   connRev = "3a1ea7694219eb2fd513f0e630f2a882eab5c86f";
   begoniaRev = "58a4067127653d0c714ca81d208d0dd79f7c05ab";
   llvm = pkgs.llvmPackages_21;
