@@ -27,7 +27,7 @@ log() {
   echo "[ml71-init] $*" > /dev/kmsg 2>/dev/null || true
 }
 
-log "=== IIIF150 R2022 Linux 7.1 initramfs ==="
+log "=== IIIF150 R2022 Linux 7.3 initramfs ==="
 log "kernel=$(uname -a)"
 mdev -s 2>>"$LOG" || true
 
@@ -55,7 +55,7 @@ setup_usb() {
   mkdir -p "$G/strings/0x409"
   echo "IIIF150-R2022-01" > "$G/strings/0x409/serialnumber"
   echo "IIIF150"          > "$G/strings/0x409/manufacturer"
-  echo "R2022 NixOS 7.1"  > "$G/strings/0x409/product"
+  echo "R2022 NixOS 7.3"  > "$G/strings/0x409/product"
 
   mkdir -p "$G/configs/b.1/strings/0x409"
   echo "RNDIS+ACM" > "$G/configs/b.1/strings/0x409/configuration"

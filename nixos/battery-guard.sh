@@ -52,7 +52,9 @@ ibat_ua=$(sample in_current6_raw 2500)
 temp_raw=$(sample in_temp8_raw 1)
 temp_jc_c=unknown
 if [[ $temp_raw != unknown && $temp_raw != 0 ]]; then
-  temp_centi_c=$(( (temp_raw - 80) * 105 ))
+  # MT6360 TEMP_JC datasheet & begonia-linux patch 0205: T = raw * 1.05 - 80 C
+  # (IIO reports scale=1050 mC and offset=-76.190476 LSB).
+  temp_centi_c=$(( temp_raw * 105 - 8000 ))
   temp_jc_c=$(( temp_centi_c / 100 ))
 fi
 

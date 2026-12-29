@@ -16,7 +16,7 @@ in
       default = null;
       description = ''
         Optional Nix derivation providing `/lib/modules/<kver>` for the external
-        Linux 7.1 kernel. When set, `/lib/modules` is managed declaratively from
+        Linux kernel. When set, `/lib/modules` is managed declaratively from
         the Nix store (owned by root:root) instead of manually copied files.
       '';
     };
@@ -33,8 +33,14 @@ in
         "bridge"
         "br_netfilter"
         "veth"
+        "nf_conntrack"
         "nf_tables"
         "nf_nat"
+        "nft_ct"
+        "nft_reject"
+        "nft_reject_inet"
+        "nft_limit"
+        "nft_log"
         "xt_nat"
         "xt_MASQUERADE"
         "xt_conntrack"
@@ -94,7 +100,7 @@ in
 
   config = {
     # Kernel and initramfs live in Android `boot` (/dev/sdc36) and `dtbo` (/dev/sdc39)
-    # partitions (mt6785-mainline Linux 7.1.0).
+    # partitions (mainline-based Linux 7.3 LTS).
     boot.kernel.enable = false;
     boot.initrd.enable = false;
     boot.loader.grub.enable = false;
@@ -128,7 +134,7 @@ in
       priority = lib.mkDefault 100;
     };
 
-    # Point kmod/modprobe/systemd to our Linux 7.1 modules
+    # Point kmod/modprobe/systemd to our external kernel modules
     environment.variables.MODULE_DIR = moduleDir;
     systemd.globalEnvironment.MODULE_DIR = moduleDir;
 
@@ -140,9 +146,9 @@ in
 
     # Pre-load networking modules needed by nftables/Docker
     systemd.services.iiif150-kernel-modules = {
-      description = "Load external Linux 7.1 networking modules";
+      description = "Load external Linux kernel networking modules";
       wantedBy = [ "network-pre.target" ];
-      before = [ "network-pre.target" "firewall.service" "docker.service" ];
+      before = [ "network-pre.target" "firewall.service" "nftables.service" "docker.service" ];
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
@@ -164,6 +170,14 @@ in
         RemainAfterExit = true;
       };
       script = ''
+        # Unlock full MT6785 OPP frequency ceiling on kernels (e.g. masterxq 7.3)
+        # that default mediatek-cpufreq cap0/cap6 to the bootloader OPP until set.
+        if [ -w /sys/module/mediatek_cpufreq/parameters/cap0 ] && [ -r /sys/devices/system/cpu/cpufreq/policy0/cpuinfo_max_freq ]; then
+          cat /sys/devices/system/cpu/cpufreq/policy0/cpuinfo_max_freq > /sys/module/mediatek_cpufreq/parameters/cap0 2>/dev/null || true
+        fi
+        if [ -w /sys/module/mediatek_cpufreq/parameters/cap6 ] && [ -r /sys/devices/system/cpu/cpufreq/policy6/cpuinfo_max_freq ]; then
+          cat /sys/devices/system/cpu/cpufreq/policy6/cpuinfo_max_freq > /sys/module/mediatek_cpufreq/parameters/cap6 2>/dev/null || true
+        fi
         for c in /sys/devices/system/cpu/cpu*/cpufreq; do
           [ -w "$c/scaling_governor" ] && echo ${lib.escapeShellArg hwCfg.cpuGovernor} > "$c/scaling_governor" 2>/dev/null || true
           if [ -r "$c/cpuinfo_min_freq" ] && [ -w "$c/scaling_min_freq" ]; then

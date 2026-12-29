@@ -1,11 +1,12 @@
 { pkgs
 , lib ? pkgs.lib
-, kernelSrcHash ? "sha256-MYP9NJLqPl627ohHopXDv0ybds+GbAfCHm52La1t6X8="
+, kernelSrcHash ? "sha256-PaOMbrCgbtyWvAKViAB3oV+plBIYjxWYP2hta52Zkj4="
 }:
 
 let
-  kernelRev = "811c3c80dac368d5722957149e44071716e6ac20";
-  kernelTag = "7.1-r0";
+  kernelVersion = "7.3.11";
+  kernelRev = "a5fbce99472a6b68ddc7502a33580e4e445e4052";
+  kernelTag = "7.3.11-r1";
   connRev = "3a1ea7694219eb2fd513f0e630f2a882eab5c86f";
   begoniaRev = "58a4067127653d0c714ca81d208d0dd79f7c05ab";
   llvm = pkgs.llvmPackages_21;
@@ -20,9 +21,11 @@ let
   defconfigFile = ./config/iiif150-r2022_defconfig;
   initScript = ./initramfs/init;
 
-  kernelSrc = pkgs.fetchzip {
-    name = "linux-mt6785-${kernelTag}";
-    url = "https://gitlab.nura.eco/mt6785-mainline/linux/-/archive/${kernelRev}/linux-${kernelRev}.tar.gz";
+  # Linux 7.3.11 LTS (official v7.3.11 base 5e357b17c0c2 + MT6785 support)
+  kernelSrc = pkgs.fetchFromGitHub {
+    owner = "masterxq";
+    repo = "linux";
+    rev = kernelRev;
     hash = kernelSrcHash;
   };
 
@@ -53,7 +56,6 @@ let
     "0131-begonia-wifi-keep-the-CONN-power-domain-on-across-sy.patch"
     "0135-begonia-wifi-set-the-WMT-STP-transport-at-module-ini.patch"
     "0136-begonia-wifi-switch-the-CONN-power-domain-through-ru.patch"
-    "0137-pmdomain-mediatek-mt6785-keep-the-CONN-domain-defaul.patch"
     "0138-begonia-wifi-abort-a-pending-station-scan-when-Wi-Fi.patch"
     "0143-begonia-wifi-gen4m-check-broadcast-PN-per-key-index.patch"
     "0144-begonia-connectivity-stop-BTIF-and-gen4m-ISR-log-spa.patch"
@@ -66,6 +68,7 @@ let
     "0172-begonia-connectivity-adapt-the-vendor-WMT-BTIF-gen4m.patch"
     "0191-begonia-bt-report-the-controller-as-able-to-wake-the.patch"
     "0200-begonia-wlan-gen4m-do-not-send-wireless-events-for-u.patch"
+    "0205-iio-adc-mt6360-fix-the-junction-temperature-scale-an.patch"
     "0206-begonia-connectivity-WMT-thermal-zone-errors-and-log.patch"
     "0219-begonia-wifi-gen4m-build-on-Linux-7.4.patch"
     "0223-connectivity-wmt-skip-the-UTC-time-sync-when-the-con.patch"
@@ -121,7 +124,7 @@ let
       --output "$out/mt6785-iiif150-r2022.dtimg"
   '';
 
-  # Valid empty DTBO image so MediaTek LK does not apply Android 4.14 overlays onto Linux 7.1 DTB
+  # Valid empty DTBO image so MediaTek LK does not apply Android 4.14 overlays onto Linux 7.3 DTB
   emptyDtbo = pkgs.runCommand "iiif150-r2022-empty-dtbo" {
     nativeBuildInputs = [
       pkgs.dtc
@@ -178,10 +181,10 @@ let
   initramfs = mkInitramfs { enableRescueTelnet = false; };
   initramfsRescueTelnet = mkInitramfs { enableRescueTelnet = true; };
 
-  # Full Linux 7.1.0 kernel (Image + modules + DTB) compiled with Clang 21 (ARCH=arm64 LLVM=1)
+  # Full Linux 7.3.11 LTS kernel (Image + modules + DTB) compiled with Clang 21 (ARCH=arm64 LLVM=1)
   kernel = pkgs.stdenvNoCC.mkDerivation {
     pname = "linux-iiif150-r2022";
-    version = "7.1.0-${kernelTag}";
+    version = kernelTag;
     src = kernelSrc;
 
     nativeBuildInputs = [
@@ -222,10 +225,10 @@ let
       chmod -R u+w drivers/misc/mediatek
 
       patch -p1 < ${./patches/0001-misc-hook-up-mtk-wmt-fwport.patch}
+      patch -p1 < ${./patches/0002-pmdomain-mt6785-conn-keep-default-off.patch}
       for p in ${lib.concatMapStringsSep " " lib.escapeShellArg begoniaConnPatches}; do
         patch -p1 < "$p"
       done
-      patch -p1 < ${./patches/0002-connectivity-wmt-alarm-linux-7.1-compat.patch}
 
       cp ${dtsFile} arch/arm64/boot/dts/mediatek/mt6785-iiif150-r2022.dts
       if ! grep -q "mt6785-iiif150-r2022.dtb" arch/arm64/boot/dts/mediatek/Makefile; then
@@ -279,6 +282,7 @@ let
       cp build/arch/arm64/boot/Image "$out/Image"
       gzip -n -9 -c "$out/Image" > "$out/Image.gz"
       cp build/.config "$out/config"
+      cp build/include/config/kernel.release "$out/kernel.release"
       cp ${deviceTree}/mt6785-iiif150-r2022.dtb "$out/"
       cp ${deviceTree}/mt6785-iiif150-r2022.dtimg "$out/"
 
@@ -296,13 +300,16 @@ let
     '';
 
     meta = with lib; {
-      description = "Mainline-based Linux 7.1 kernel for IIIF150 R2022 (MediaTek MT6785)";
+      description = "Mainline-based Linux ${kernelVersion} LTS kernel for IIIF150 R2022 (MediaTek MT6785)";
       license = licenses.gpl2Only;
       platforms = [ "x86_64-linux" "aarch64-linux" ];
     };
   };
 
-  # Standalone kernel modules output (lightweight closure for deploying to /lib/modules)
+  # Standalone kernel modules output (lightweight closure for deploying to /lib/modules).
+  # Verified on Linux 7.3.11 + Clang 21 + pahole 1.32: split module .BTF validates cleanly
+  # (no "BPF: Invalid name / -22" errors on nf_defrag_ipv4, libchacha, etc.) and allows
+  # netfilter/other modules to register BPF kfuncs alongside full vmlinux BTF.
   kernelModules = pkgs.runCommand "linux-iiif150-r2022-modules" {} ''
     mkdir -p "$out/lib"
     cp -a ${kernel}/lib/modules "$out/lib/modules"

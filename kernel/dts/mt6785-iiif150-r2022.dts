@@ -13,6 +13,15 @@
 #include "mt6785.dtsi"
 #include "mt6359.dtsi"
 
+/*
+ * Remove masterxq/linux 7.3 CONNAC1 placeholder nodes so they cannot merge with
+ * or conflict against the vendor WMT/BTIF/gen4m CONNSYS nodes declared below.
+ */
+/delete-node/ &gnss;
+/delete-node/ &consys;
+/delete-node/ &bluetooth;
+/delete-node/ &wifi;
+
 / {
 	model = "IIIF150 R2022 (MT6785 Headless Server)";
 	compatible = "iiif150,r2022", "mediatek,mt6785";
@@ -132,8 +141,8 @@
 			pmic = <&pmic>;
 			/* A-die rails, switched by the vendor WMT power sequence */
 			vcn18-supply = <&mt6359_vcn18_ldo_reg>;
-			vcn33_1_wifi-supply = <&mt6359_vcn33_1_wifi_ldo_reg>;
-			vcn33_2_wifi-supply = <&mt6359_vcn33_2_wifi_ldo_reg>;
+			vcn33_1_wifi-supply = <&mt6359_vcn33_1_ldo_reg>;
+			vcn33_2_wifi-supply = <&mt6359_vcn33_2_ldo_reg>;
 			status = "okay";
 		};
 	};
@@ -336,6 +345,21 @@
 &mt6359_vsram_others_ldo_reg {
 	regulator-name = "vsram_core";
 	regulator-always-on;
+};
+
+/*
+ * Linux 7.3 mt6359.dtsi unified vcn33_[12]_(bt|wifi) into vcn33_[12] without
+ * voltage bounds. The vendor WMT driver sets 3.3 V on vcn33_1 (up to 3.5 V per
+ * efuse) and 2.8 V on vcn33_2, so declare the supported range explicitly.
+ */
+&mt6359_vcn33_1_ldo_reg {
+	regulator-min-microvolt = <2800000>;
+	regulator-max-microvolt = <3500000>;
+};
+
+&mt6359_vcn33_2_ldo_reg {
+	regulator-min-microvolt = <2800000>;
+	regulator-max-microvolt = <3500000>;
 };
 
 &pio {

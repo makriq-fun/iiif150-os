@@ -21,8 +21,8 @@ status="$RUN_ROOT/battery-guard.status"
 guard=$1
 export NTC_SCRIPT=$2
 
-# Pause at 45 C, then lose the temperature sensor during the pause.
-echo 123 > "$adc/in_temp8_raw"
+# Pause at 45 C (raw=120 -> 46.00 C; raw=119 -> 44.95 C), then lose the temperature sensor during the pause.
+echo 120 > "$adc/in_temp8_raw"
 bash -eu "$guard"
 test "$(cat "$chg/constant_charge_voltage")" = 3900000
 test "$(cat "$chg/online")" = 0
@@ -40,11 +40,12 @@ for sample in missing "" malformed 0 65536; do
   grep -q 'temp_jc_c=unknown .*error=sensor' "$status"
   test "$(cat "$state")" = thermal
 done
-# 40.95 C rounds down to 40 for display, but is still above the threshold.
-echo 119 > "$adc/in_temp8_raw"
+# 40.75 C (raw=115) rounds down to 40 for display, but is still above the 40.00 C resume threshold.
+echo 115 > "$adc/in_temp8_raw"
 bash -eu "$guard"
 test "$(wc -l < "$chg/online")" = 2
-echo 118 > "$adc/in_temp8_raw"
+# 39.70 C (raw=114) is below the 40.00 C resume threshold.
+echo 114 > "$adc/in_temp8_raw"
 bash -eu "$guard"
 test "$(wc -l < "$chg/online")" = 1
 test "$(cat "$state")" = none

@@ -294,7 +294,7 @@ in
       wantedBy = [ "multi-user.target" ];
       after = [ "iiif150-firmware-setup.service" "iiif150-kernel-modules.service" ];
       wants = [ "iiif150-firmware-setup.service" ];
-      before = [ "NetworkManager.service" "network.target" ];
+      before = [ "wpa_supplicant.service" "NetworkManager.service" "network.target" ];
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
