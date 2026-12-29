@@ -2,7 +2,7 @@
 
 This guide walks through converting a stock **IIIF150 R2022** (MediaTek MT6785) to native **NixOS** on mainline-based **Linux 7.1.0**.
 
-> **Warning:** Flashing device partitions can brick your device if critical stock partitions are lost. Complete Step 1 (full backup) before writing anything to flash.
+> **Warning:** Back up personal data separately. The partition dump below excludes `userdata`, which will be erased. Complete Step 1 before unlocking or writing anything to flash.
 
 ---
 
@@ -19,14 +19,13 @@ This guide walks through converting a stock **IIIF150 R2022** (MediaTek MT6785) 
 Power off the phone completely. Hold **Vol+ + Vol-** while plugging in USB to enter MediaTek BROM mode, and dump your stock partitions (keep these **offline and private** — never commit them to Git):
 
 ```bash
-mkdir -p backup
-# Dump preloader + critical boot/calibration partitions
-mtk da seccfg unlock  # only if bootloader is still locked
-mtk r boot,dtbo,vbmeta,vbmeta_system,vbmeta_vendor,lk,lk2,nvram,nvdata,proinfo,persist,seccfg \
+# Use a fresh directory to preserve any earlier stock dump.
+mkdir backup && \
+  mtk r boot,dtbo,vbmeta,vbmeta_system,vbmeta_vendor,lk,lk2,nvram,nvdata,proinfo,persist,seccfg \
   backup/boot.bin,backup/dtbo.bin,backup/vbmeta.bin,backup/vbmeta_system.bin,backup/vbmeta_vendor.bin,backup/lk.bin,backup/lk2.bin,backup/nvram.bin,backup/nvdata.bin,backup/proinfo.bin,backup/persist.bin,backup/seccfg.bin
 ```
 
-Also obtain your device's `preloader_k85v1_64.bin` (dumped via `mtk r preloader` / stock firmware package) and verify checksums of all backups. Store a second copy on an independent drive.
+Save the matching preloader dump or stock firmware file as `backup/preloader_k85v1_64.bin`. Confirm that every requested partition was read successfully, check the file sizes and record checksums with `(cd backup && sha256sum *.bin > SHA256SUMS)`. Copy the directory to an independent drive and run `sha256sum -c SHA256SUMS` inside that copy. Stop if anything is missing or fails verification.
 
 ---
 
@@ -61,7 +60,9 @@ ls -lh result-boot/boot.img result-boot/empty.dtbo
 
 ## Step 4: Flash `boot`, `dtbo`, and `vbmeta*` via BROM
 
-Enter BROM mode (**Vol+ + Vol-** + plug USB) and flash:
+Only after verifying the independent backup, if the bootloader is still locked, enter BROM mode and run `mtk da seccfg unlock`. This changes `seccfg`. Keep the original dump intact.
+
+Enter BROM mode (**Vol+ + Vol-** + plug USB) again and flash:
 
 ```bash
 nix run .#flash-brom -- full \
@@ -147,12 +148,17 @@ On the next boot, initramfs mounts `/dev/sdc44`, finds `/nix/var/nix/profiles/sy
 Once NixOS is running and reachable via SSH (`root@10.150.0.2`):
 
 ```bash
-# Deploy NixOS configuration from your private server repository:
-FLAKE_ATTR=".#nixosConfigurations.iiif150" ./scripts/deploy.sh root@10.150.0.2 switch
+# From this hardware repository, point at the private flake with your SSH key.
+target="../iiif150-r2022-server#nixosConfigurations.iiif150"
+./scripts/deploy.sh root@10.150.0.2 test "$target"
+# Confirm a fresh SSH login works before making the configuration persistent.
+./scripts/deploy.sh root@10.150.0.2 switch "$target"
 
 # Update Linux 7.1 kernel modules (owned by root:root):
 nix build .#kernel-modules -o result-modules
 nix run .#install-modules -- ./result-modules root@10.150.0.2
 ```
+
+The default public target is `.#nixosConfigurations.example`, which ships without SSH keys. Always select your private configuration for a remote server. Both `test` and `dry-activate` leave the boot profile unchanged. Only `switch` and `boot` update it.
 
 > **Note:** `nixos-rebuild` / `deploy.sh` updates NixOS userland, services, and profiles. Updating the Linux kernel binary or initramfs requires flashing the new `boot.img` (Step 4) and syncing matching `kernel-modules`.

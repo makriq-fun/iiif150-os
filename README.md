@@ -19,7 +19,7 @@ Turn an **IIIF150 R2022** smartphone (**MediaTek MT6785V/CD** Helio G95, 8-core 
 | **Storage** | Working | 256 GiB UFS 2.1 (`/dev/disk/by-partlabel/userdata`, ~229 GiB ext4 root) |
 | **USB Networking & Console** | Working | USB Composite Gadget (`mtu3`, forced `dr_mode = "peripheral"`): **RNDIS** (`10.150.0.2/24`) + **ACM Serial** (`/dev/ttyGS0` / `/dev/ttyACM0`) |
 | **KVM & Docker** | Working | `/dev/kvm` initialized; native Docker (`overlay2` + systemd `cgroup v2`) |
-| **PMIC & Battery Guard** | Working | `MT6359` + `MT6360` ADC/Charger; [`battery-guard.nix`](nixos/battery-guard.nix) enforces 3.90 V hardware CV ceiling in NVDC power-path mode (`status=Full`, zero cycling) + 45 °C charger IC junction cutoff (`temp_jc`) |
+| **PMIC & Battery Guard** | Working | `MT6359` + `MT6360` ADC/Charger. [Battery guard](nixos/battery-guard.nix) sets and verifies a 3.90 V CV ceiling and requests a pause at 45 °C charger IC junction temperature (`temp_jc`). Missing critical samples block resume and appear as errors in `/run/battery-guard.status`. |
 | **Display & Backlight** | Disabled | Intentionally powered off from early boot via `gpio-hog` in DTS (headless / broken-screen use) |
 | **Crash Logs (`pstore`)** | Working | `ramoops` at `0x4d010000` (via `CONFIG_CMDLINE`), preserved across reboots in `/var/log/pstore-prev/` |
 | **USB Host / OTG Hub** | Not ready | DTS currently forces `dr_mode = "peripheral"`. Host/OTG role switching and VBUS/PD hub support are not yet implemented or verified |

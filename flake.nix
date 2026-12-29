@@ -90,6 +90,14 @@
         in
         {
           empty-dtbo = k.emptyDtbo;
+          battery-guard = pkgs.runCommand "check-battery-guard" {} ''
+            bash ${./tests/battery-guard.sh} ${./nixos/battery-guard.sh}
+            touch "$out"
+          '';
+          deploy = pkgs.runCommand "check-deploy" {} ''
+            bash ${./tests/deploy.sh} ${./scripts/deploy.sh}
+            touch "$out"
+          '';
           initramfs = pkgs.runCommand "check-initramfs" {
             nativeBuildInputs = [ pkgs.cpio ];
           } ''

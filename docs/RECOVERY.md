@@ -8,10 +8,17 @@ Because MediaTek BootROM (`Vol+ + Vol- + USB`) is immutable in SoC silicon, you 
 
 ### If SSH is still reachable
 
+After a temporary `deploy test`, reboot to return to the saved profile, or reactivate it immediately with `ssh root@10.150.0.2 /nix/var/nix/profiles/system/bin/switch-to-configuration test`.
+
+For a persistent rollback, list the available generations first. Choose a known-good number and replace `2` below. The initramfs follows the system profile on every boot, so switch that profile before activating it.
+
 ```bash
+ssh root@10.150.0.2 'nix-env -p /nix/var/nix/profiles/system --list-generations'
 ssh root@10.150.0.2 '
-  ls -la /nix/var/nix/profiles/
-  /nix/var/nix/profiles/system-2-link/bin/switch-to-configuration switch
+  set -e
+  profile=/nix/var/nix/profiles/system
+  nix-env -p "$profile" --switch-generation 2
+  "$profile/bin/switch-to-configuration" switch
 '
 ```
 
@@ -22,7 +29,7 @@ ssh root@10.150.0.2 '
    ```bash
    picocom -b 115200 /dev/ttyACM0
    ```
-3. Point `/newroot/nix/var/nix/profiles/system` back to a known-good generation:
+3. Point `/newroot/nix/var/nix/profiles/system` back to a known-good generation. Replace `2` with an existing generation number from the listing:
    ```sh
    ls -la /newroot/nix/var/nix/profiles/
    ln -sfn system-2-link /newroot/nix/var/nix/profiles/system

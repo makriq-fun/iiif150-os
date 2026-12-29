@@ -5,12 +5,17 @@
 # 3. Realizes remaining small NixOS derivations natively on the phone and switches
 set -euo pipefail
 
-FLAKE_ATTR="${FLAKE_ATTR:-.#example}"
+FLAKE_ATTR="${FLAKE_ATTR:-.#nixosConfigurations.example}"
 TARGET="${1:-root@10.150.0.2}"
 ACTION="${2:-switch}"
 if [ "${3:-}" != "" ]; then
   FLAKE_ATTR="$3"
 fi
+
+case "$ACTION" in
+  switch|boot|test|dry-activate) ;;
+  *) echo "Unsupported action: $ACTION (expected switch, boot, test or dry-activate)" >&2; exit 2 ;;
+esac
 
 echo "Evaluating ${FLAKE_ATTR}..."
 DRV="$(nix eval --raw "${FLAKE_ATTR}.config.system.build.toplevel.drvPath")"
@@ -24,14 +29,19 @@ if [ -n "$FETCH_PATHS" ]; then
 fi
 
 echo "Copying closure to $TARGET..."
-ALL_REQ="$(nix-store -qR --include-outputs "$DRV" | while read -r p; do [ -e "$p" ] && echo "$p"; done)"
+ALL_REQ="$(nix-store -qR --include-outputs "$DRV" | while read -r p; do
+  if [ -e "$p" ]; then echo "$p"; fi
+done)"
 printf '%s\n' "$ALL_REQ" | xargs -r nix copy --no-check-sigs --to "ssh://$TARGET"
 
 echo "Building & applying ($ACTION) natively on $TARGET..."
-ssh -o BatchMode=yes "$TARGET" "
-set -e
-OUT=\$(nix-store --realise '$DRV' --option substituters '' -j 8)
-nix-env -p /nix/var/nix/profiles/system --set \"\$OUT\"
-\"\$OUT/bin/switch-to-configuration\" '$ACTION'
+ssh -o BatchMode=yes "$TARGET" sh -s -- "$DRV" "$ACTION" <<'REMOTE'
+set -eu
+OUT=$(nix-store --realise "$1" --option substituters '' -j 8)
+# The Android initramfs boots this profile directly. Only persistent actions may change it.
+case "$2" in
+  switch|boot) nix-env -p /nix/var/nix/profiles/system --set "$OUT" ;;
+esac
+"$OUT/bin/switch-to-configuration" "$2"
 systemctl is-system-running || true
-"
+REMOTE

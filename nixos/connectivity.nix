@@ -113,6 +113,11 @@ let
     set -euo pipefail
     export MODULE_DIR=${lib.escapeShellArg moduleDir}
 
+    set_wifi_power() {
+      # Never create a regular file if the driver removes the node during startup.
+      printf '%s' "$1" | ${pkgs.coreutils}/bin/dd of=/dev/wmtWifi conv=nocreat,notrunc status=none
+    }
+
     send_nvram() {
       local part=/dev/disk/by-partlabel/nvdata
       [ -b "$part" ] || return 0
@@ -131,7 +136,7 @@ let
             printf 'WR-BUF:NVRAM'
             ${pkgs.coreutils}/bin/head -c $((size - 2)) "$rec"
           } > "$buf"
-          ${pkgs.coreutils}/bin/dd if="$buf" of=/dev/wmtWifi bs="$(${pkgs.coreutils}/bin/stat -c %s "$buf")" count=1 2>/dev/null \
+          ${pkgs.coreutils}/bin/dd if="$buf" of=/dev/wmtWifi conv=nocreat,notrunc bs="$(${pkgs.coreutils}/bin/stat -c %s "$buf")" count=1 2>/dev/null \
             || echo "iiif150-wifi: NVRAM record not accepted, falling back to firmware defaults" >&2
           ${pkgs.coreutils}/bin/rm -f "$buf"
         fi
@@ -151,13 +156,17 @@ let
           [ -c /dev/wmtWifi ] && break
           ${pkgs.coreutils}/bin/sleep 0.1
         done
+        if [ ! -c /dev/wmtWifi ]; then
+          echo "iiif150-wifi: timed out waiting for character device /dev/wmtWifi" >&2
+          exit 1
+        fi
         send_nvram || true
-        printf '1' > /dev/wmtWifi
+        set_wifi_power 1
         ;;
       stop)
         # Never rmmod wlan_gen4m (known kernel oops on unload); power down via WMT instead.
         if [ -c /dev/wmtWifi ]; then
-          printf '0' > /dev/wmtWifi || true
+          set_wifi_power 0 || true
         fi
         ;;
       *)
