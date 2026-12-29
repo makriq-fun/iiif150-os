@@ -1,4 +1,4 @@
-# IIIF150 R2022 — NixOS + Mainline-Based Linux 7.3 LTS Hardware Port
+# iiif150-os — NixOS & Mainline-Based Linux 7.3 LTS for IIIF150 R2022
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -20,11 +20,11 @@ Turn an **IIIF150 R2022** smartphone (**MediaTek MT6785V/CD** Helio G95, 8-core 
 | **Storage** | Working | 256 GiB UFS 2.1 (`/dev/disk/by-partlabel/userdata`, ~232 GiB `btrfs` with transparent `compress=zstd:3` and subvolumes `@`/`@home`/`@nix`/`@var-log`/`@docker`/`@swap`/`@snapshots`, or `ext4`) |
 | **USB Networking & Console** | Working | USB Composite Gadget (`mtu3`, forced `dr_mode = "peripheral"`): **RNDIS** (`10.150.0.2/24`) + **ACM Serial** (`/dev/ttyGS0` / `/dev/ttyACM0`) |
 | **KVM & Docker** | Working | `/dev/kvm` initialized; native Docker (`overlay2` + systemd `cgroup v2`) |
-| **PMIC & Battery Guard** | Working | `MT6359` (fixed AUXADC scale `4500/4096`) + `MT6360` ADC/Charger (fixed `TEMP_JC` scale/offset `raw * 1.05 - 80 °C`). [Battery guard](nixos/battery-guard.nix) sets and verifies the hardware CV ceiling and pauses at 45 °C charger IC junction temperature (`temp_jc`). Missing critical samples block resume and appear as errors in `/run/battery-guard.status`. |
+| **PMIC & Battery Guard** | Working | `MT6359` (fixed AUXADC scale `4500/4096`) + `MT6360` ADC/Charger (fixed `TEMP_JC` scale/offset `raw * 1.05 - 80 °C`). [Battery guard](modules/battery-guard/default.nix) sets and verifies the hardware CV ceiling and pauses at 45 °C charger IC junction temperature (`temp_jc`). Missing critical samples block resume and appear as errors in `/run/battery-guard.status`. |
 | **Display & Backlight** | Disabled | Intentionally powered off from early boot via `gpio-hog` in DTS (headless / broken-screen use) |
 | **Crash Logs (`pstore`)** | Working | `ramoops` at `0x4d010000` (via `CONFIG_CMDLINE`), preserved across reboots in `/var/log/pstore-prev/` |
 | **USB Host / OTG Hub** | Not ready | DTS currently forces `dr_mode = "peripheral"`. Host/OTG role switching and VBUS/PD hub support are not yet implemented or verified |
-| **Built-in Wi-Fi & Bluetooth** | Working | MediaTek MT6785 CONNSYS (`wmt_drv` + `wlan_gen4m` + `btmtk_wmt` from `mt6785-mainline` / `eyesblue/begonia-linux`); 2.4 & 5 GHz Wi-Fi (WPA2/WPA3) via NetworkManager + Bluetooth 5.2 (BR/EDR & BLE) via BlueZ. [`connectivity.nix`](nixos/connectivity.nix) extracts stock firmware on-device from `super/vendor` (`ro,noload`) and loads per-device RF NVRAM & factory BD_ADDR from `nvdata` (zero proprietary blobs in repo) |
+| **Built-in Wi-Fi & Bluetooth** | Working | MediaTek MT6785 CONNSYS (`wmt_drv` + `wlan_gen4m` + `btmtk_wmt` from `mt6785-mainline` / `eyesblue/begonia-linux`); 2.4 & 5 GHz Wi-Fi (WPA2/WPA3) via NetworkManager + Bluetooth 5.2 (BR/EDR & BLE) via BlueZ. [`connectivity.nix`](modules/connectivity.nix) extracts stock firmware on-device from `super/vendor` (`ro,noload`) and loads per-device RF NVRAM & factory BD_ADDR from `nvdata` (zero proprietary blobs in repo) |
 | **Cellular Modem** | Not supported | MediaTek cellular modem (`md1img` / CCCI) is not enabled |
 | **Battery Cell NTC Temp** | Factory estimate | [MT6359 battery temperature](docs/BATTERY.md) uses the stock NTC curve and measured VBIF. Telemetry only, pending independent verification. |
 
@@ -113,31 +113,31 @@ Create a separate **private** Git repository for your personal server configurat
 {
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    iiif150 = {
-      url = "github:makriq-fun/iiif150-r2022-nixos";
+    iiif150-os = {
+      url = "github:makriq-fun/iiif150-os";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
 
-  outputs = { self, nixpkgs, iiif150 }: {
-    nixosConfigurations.iiif150 = nixpkgs.lib.nixosSystem {
+  outputs = { self, nixpkgs, iiif150-os }: {
+    nixosConfigurations.home = nixpkgs.lib.nixosSystem {
       system = "aarch64-linux";
       modules = [
-        iiif150.nixosModules.default
-        ./hosts/iiif150/configuration.nix
+        iiif150-os.nixosModules.default
+        ./hosts/home
       ];
     };
   };
 }
 ```
 
-See [`nixos/example-configuration.nix`](nixos/example-configuration.nix) for a clean starting template, and [`nixos/host-usb-network.nix`](nixos/host-usb-network.nix) to declaratively configure USB RNDIS + NAT on a NixOS host PC.
+See [`examples/configuration.nix`](examples/configuration.nix) for a clean starting template, and [`modules/host/usb-network.nix`](modules/host/usb-network.nix) to declaratively configure USB RNDIS + NAT on a NixOS host PC.
 
 ---
 
 ## Security Defaults
 
-- **No SSH keys bundled**: [`nixos/example-configuration.nix`](nixos/example-configuration.nix) leaves `authorizedKeys` empty; configure your own key in your private repo.
+- **No SSH keys bundled**: [`examples/configuration.nix`](examples/configuration.nix) leaves `authorizedKeys` empty; configure your own key in your private repo.
 - **Rescue `telnetd` disabled by default**: In [`kernel/initramfs/init`](kernel/initramfs/init), rescue mode only attaches to the local USB ACM serial console (`/dev/ttyGS0`). Unauthenticated `telnetd` is strictly opt-in (either build `.#boot-image-rescue-telnet` or create `/boot/FORCE_RESCUE_TELNET`).
 - **No passwordless serial autologin by default**: `services.iiif150.serialConsole.autologinRoot` defaults to `false`.
 - **Minimal firewall surface**: Only TCP port `22` (SSH) is opened by default (`usb0` is not blindly trusted).

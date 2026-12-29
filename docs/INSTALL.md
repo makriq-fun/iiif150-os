@@ -150,7 +150,7 @@ Once NixOS is running and reachable via SSH (`root@10.150.0.2`):
 ```bash
 # From this hardware repository, point at the private flake with your SSH key.
 # Pass NIX_FLAGS="--override-input iiif150 path:$PWD" when testing uncommitted or unpublished local port changes.
-target="../iiif150-r2022-server#nixosConfigurations.iiif150"
+target="../home-server#nixosConfigurations.home"
 ./scripts/deploy.sh root@10.150.0.2 test "$target"
 # Confirm a fresh SSH login works before making the configuration persistent.
 ./scripts/deploy.sh root@10.150.0.2 switch "$target"

@@ -16,7 +16,7 @@ let
     then pkgs.pkgsStatic.busybox
     else pkgs.pkgsCross.aarch64-multiplatform.pkgsStatic.busybox;
 
-  packBootimg = ./scripts/pack-bootimg.py;
+  packBootimg = ./tools/pack-bootimg.py;
   dtsFile = ./dts/mt6785-iiif150-r2022.dts;
   defconfigFile = ./config/iiif150-r2022_defconfig;
   initScript = ./initramfs/init;

@@ -14,12 +14,12 @@
     {
       # Reusable NixOS modules for downstream private server configurations
       nixosModules = {
-        default = ./nixos;
-        hardware = ./nixos/hardware-configuration.nix;
-        battery-guard = ./nixos/battery-guard.nix;
-        connectivity = ./nixos/connectivity.nix;
-        host-usb-network = ./nixos/host-usb-network.nix;
-        example = ./nixos/example-configuration.nix;
+        default = ./modules;
+        hardware = ./modules/hardware.nix;
+        battery-guard = ./modules/battery-guard;
+        connectivity = ./modules/connectivity.nix;
+        host-usb-network = ./modules/host/usb-network.nix;
+        example = ./examples/configuration.nix;
       };
 
       # Example NixOS configuration (add your own SSH key in a separate private repo)
@@ -70,7 +70,7 @@
           type = "app";
           meta.description = "Patch stock Android vbmeta*.bin images to disable AVB verification (flags=0x3)";
           program = toString (pkgs.writeShellScript "iiif150-patch-vbmeta" ''
-            exec ${pkgs.python3}/bin/python3 ${./kernel/scripts/patch-vbmeta.py} "$@"
+            exec ${pkgs.python3}/bin/python3 ${./kernel/tools/patch-vbmeta.py} "$@"
           '');
         };
         flash-brom = {
@@ -78,7 +78,7 @@
           meta.description = "Flash boot/dtbo (and optionally vbmeta) via MediaTek BROM using mtkclient";
           program = toString (pkgs.writeShellScript "iiif150-flash-brom" ''
             export PATH="${pkgs.lib.makeBinPath [ pkgs.mtkclient pkgs.coreutils ]}:$PATH"
-            exec ${./kernel/scripts/flash-brom.sh} "$@"
+            exec ${./scripts/flash-brom.sh} "$@"
           '');
         };
       });
@@ -91,7 +91,7 @@
         {
           empty-dtbo = k.emptyDtbo;
           battery-guard = pkgs.runCommand "check-battery-guard" {} ''
-            bash ${./tests/battery-guard.sh} ${./nixos/battery-guard.sh} ${./nixos/battery-ntc.sh}
+            bash ${./tests/battery-guard.sh} ${./modules/battery-guard/battery-guard.sh} ${./modules/battery-guard/battery-ntc.sh}
             touch "$out"
           '';
           deploy = pkgs.runCommand "check-deploy" {} ''

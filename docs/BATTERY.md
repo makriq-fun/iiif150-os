@@ -3,7 +3,7 @@
 Read the battery NTC once over USB without deploying or changing charger registers.
 
 ```bash
-ssh root@10.150.0.2 'bash -s' < nixos/battery-ntc.sh
+ssh root@10.150.0.2 'bash -s' < modules/battery-guard/battery-ntc.sh
 ```
 
 Battery Guard also reports `ntc_raw`, `bif_raw`, `ntc_ohm` and `temp_ntc_c` in

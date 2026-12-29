@@ -12,7 +12,7 @@ IMAGE="$WORK_DIR/out/arch/arm64/boot/Image"
 DTB="$WORK_DIR/mt6785-iiif150-r2022.dtb"
 OUT_BOOT="$WORK_DIR/boot_nixos_mainline71.img"
 OUT_DTBO="$WORK_DIR/empty.dtbo"
-PACKER="$ROOT_DIR/kernel/scripts/pack-bootimg.py"
+PACKER="$ROOT_DIR/kernel/tools/pack-bootimg.py"
 
 [ -f "$IMAGE" ]   || { echo "Missing $IMAGE (run build-kernel.sh first)"; exit 1; }
 [ -f "$DTB" ]     || { echo "Missing $DTB (run build-kernel.sh first)"; exit 1; }
