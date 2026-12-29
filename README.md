@@ -12,11 +12,12 @@ Turn an **IIIF150 R2022** smartphone (**MediaTek MT6785V/CD** Helio G95, 8-core 
 
 | Component | Status | Notes |
 |---|---|---|
-| **Kernel** | Working | Mainline-based `Linux 7.3.11 LTS` (`aarch64`, release `7.3.11-iiif150-r1`) from [`masterxq/linux`](https://github.com/masterxq/linux/tree/7.3) (rev `a5fbce99`, official `v7.3.11` base `5e357b17`) + custom [`mt6785-iiif150-r2022.dts`](kernel/dts/mt6785-iiif150-r2022.dts) |
+| **Kernel** | Working | Mainline-based `Linux 7.3.11 LTS` (`aarch64`, release `7.3.11-iiif150-r2`) from [`masterxq/linux`](https://github.com/masterxq/linux/tree/7.3) (rev `a5fbce99`, official `v7.3.11` base `5e357b17`) + custom [`mt6785-iiif150-r2022.dts`](kernel/dts/mt6785-iiif150-r2022.dts) (DTB decoupled from kernel image build) |
 | **OS** | Working | Native **NixOS** (`aarch64-linux`) with `cgroup v2`, `eBPF` (vmlinux + split module BTF), `io_uring`, `overlayfs`, `nftables`, `BBR`/`fq` |
-| **CPU** | Working | 8/8 cores (6x Cortex-A55 500–2000 MHz + 2x Cortex-A76 774–2050 MHz) + `cpufreq` (`schedutil`; full OPP range unlocked via `mediatek_cpufreq.cap{0,6}`) |
-| **Memory** | Working | 7.3 GiB RAM + `zram` (`zstd`/`lz4`) + 4 GiB swapfile |
-| **Storage** | Working | 256 GiB UFS 2.1 (`/dev/disk/by-partlabel/userdata`, ~229 GiB `ext4` or `btrfs` with subvolumes) |
+| **CPU & Idle** | Working | 8/8 cores (6x Cortex-A55 500–2000 MHz + 2x Cortex-A76 774–2050 MHz), `cpufreq` (`schedutil`; full OPP range unlocked via `mediatek_cpufreq.cap{0,6}`), and **PSCI 1.1 CPUIdle** (`psci_idle`, per-core `cpu-off-l`/`cpu-off-b` `0x00010001`, broadcast timer `systimer`, declarative `hardware.iiif150.cpuIdle.enable`; `cluster-off` kept disabled) |
+| **SoC Thermal (LVTS)** | Working | All 8 MT6785 LVTS die sensors (`cpu-big0/1`, `cpu-little0/1/2`, `gpu0/1`, `vpu`) calibrated from eFuse (`lvts_thermal.mode=full`, interrupt-driven `GIC_SPI 100`), exposed via `hwmon`/`lm_sensors`, with two-stage passive throttling (75 °C own cluster, 85 °C cross-cluster), 95 °C hot, and 100 °C critical orderly shutdown |
+| **Memory** | Working | 7.3 GiB RAM + `zram` (`zstd`/`lz4`) + 4 GiB swapfile (NOCOW on Btrfs `@swap`) |
+| **Storage** | Working | 256 GiB UFS 2.1 (`/dev/disk/by-partlabel/userdata`, ~232 GiB `btrfs` with transparent `compress=zstd:3` and subvolumes `@`/`@home`/`@nix`/`@var-log`/`@docker`/`@swap`/`@snapshots`, or `ext4`) |
 | **USB Networking & Console** | Working | USB Composite Gadget (`mtu3`, forced `dr_mode = "peripheral"`): **RNDIS** (`10.150.0.2/24`) + **ACM Serial** (`/dev/ttyGS0` / `/dev/ttyACM0`) |
 | **KVM & Docker** | Working | `/dev/kvm` initialized; native Docker (`overlay2` + systemd `cgroup v2`) |
 | **PMIC & Battery Guard** | Working | `MT6359` (fixed AUXADC scale `4500/4096`) + `MT6360` ADC/Charger (fixed `TEMP_JC` scale/offset `raw * 1.05 - 80 °C`). [Battery guard](nixos/battery-guard.nix) sets and verifies the hardware CV ceiling and pauses at 45 °C charger IC junction temperature (`temp_jc`). Missing critical samples block resume and appear as errors in `/run/battery-guard.status`. |
@@ -100,7 +101,7 @@ nix run .#install-modules -- ./result root@10.150.0.2
 2. Build `.#device-tree` first and inspect the decompiled DTB (`dtc -I dtb -O dts`) to confirm `/__symbols__`, dynamic `reserved-memory`, clean CONNSYS nodes (no merged `masterxq` CONNAC1 properties), and `mt6359_vcn33_[12]_ldo_reg` bounds.
 3. Build `.#kernel`, `.#kernel-modules`, `.#boot-image` and run `nix flake check`; verify the resulting `.config` and module release name match.
 4. Capture a live backup of `/dev/disk/by-partlabel/boot` before writing, install the new modules with `nix run .#install-modules` (syncs per-release, preserving older `/lib/modules/<old-kver>`), flash `boot.img` to `/dev/disk/by-partlabel/boot` with SHA256 readback verification (leaving `dtbo` untouched if it already holds `empty.dtbo`), and reboot.
-5. **Experimental features (deferred)**: `masterxq/linux` 7.3 includes MT6785 LVTS thermal data and `efuse`/`lvts` DT nodes (`disabled` by default) while `begonia-linux` also explores PSCI `cpu-off` (`0x00010001`). Do not enable LVTS thermal shutdown or PSCI idle states (especially never `cluster-off`) until board efuse calibration and stock ATF `CPU_SUSPEND` behavior are independently verified on the target phone.
+5. **Power & thermal notes**: LVTS thermal monitoring/throttling (`lvts_thermal.mode=full`) and per-core PSCI `cpu-off` (`0x00010001`, enabled declaratively via `hardware.iiif150.cpuIdle.enable`) are verified on IIIF150 R2022. Keep `cluster-off` (`0x01010001`) permanently `disabled` in DTS — stock MT6785 ATF boot-loops on cluster-level `CPU_SUSPEND` without vendor MCDI/SPM. Keep `mem_sleep_default=s2idle` if testing suspend (never `deep`).
 
 ---
 

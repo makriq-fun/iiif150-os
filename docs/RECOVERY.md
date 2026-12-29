@@ -87,7 +87,27 @@ To re-flash `vbmeta*` as well, use `flash-brom -- full ...`.
 
 ---
 
-## 4. Restoring Stock Android Partitions
+## 4. Recovering Files or Root Subvolume from Btrfs Snapshots
+
+When `userdata` uses Btrfs subvolumes (`@`, `@home`, `@nix`, `@var-log`, `@docker`, `@swap`, `@snapshots`) with read-only snapshots under `/.snapshots` (mounted from `@snapshots` and top-level `subvolid=5` at `/btrfs`):
+
+- **Restore individual files** while running normally:
+  ```bash
+  ls -la /.snapshots/
+  cp -a /.snapshots/root.<timestamp>/etc/some-file /etc/some-file
+  ```
+- **Roll back `@` (root subvolume)** from a RAM recovery shell (or mounted top-level `/btrfs`):
+  ```sh
+  mount -t btrfs -o subvolid=5 /dev/disk/by-partlabel/userdata /mnt
+  mv /mnt/@ /mnt/@.broken
+  btrfs subvolume snapshot /mnt/@snapshots/root.<timestamp> /mnt/@
+  sync && reboot -f
+  ```
+  Because `/nix`, `/var/log`, `/var/lib/docker`, and `/swap` live on separate subvolumes, rolling back `@` preserves your Nix store generations, logs, and Docker state.
+
+---
+
+## 5. Restoring Stock Android Partitions
 
 To revert the modified boot/AVB partitions back to stock Android (using your private offline backup):
 
