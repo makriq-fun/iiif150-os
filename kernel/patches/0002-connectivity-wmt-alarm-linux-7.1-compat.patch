@@ -1,0 +1,67 @@
+From: iiif150-r2022-nixos <noreply@localhost>
+Subject: [PATCH] misc: mediatek: connectivity: keep alarm_start_relative() on Linux < 7.3
+
+Patch 0172 from begonia-linux switches wmt_alarm.c and connsys_debug_utility.c
+from alarm_start_relative() to Linux 7.3's alarm_start_timer(). Guard these
+calls with LINUX_VERSION_CODE so the drivers build cleanly on Linux 7.1.
+
+--- a/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_alarm.c
++++ b/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_alarm.c
+@@ -5,6 +5,7 @@
+ 
+ #include <linux/alarmtimer.h>
+ #include <linux/spinlock.h>
++#include <linux/version.h>
+ #include "osal.h"
+ #include "wmt_alarm.h"
+ #include "wmt_lib.h"
+@@ -74,7 +75,11 @@
+ 
+ 	schedule_work(&g_wmt_alarm.dmp_info_worker);
+ 	kt = ktime_set(g_wmt_alarm.alarm_sec, 0);
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
+ 	alarm_start_timer(&g_wmt_alarm.alarm_timer, kt, true);
++#else
++	alarm_start_relative(&g_wmt_alarm.alarm_timer, kt);
++#endif
+ 
+ 	spin_unlock_irqrestore(&g_wmt_alarm.alarm_lock, g_wmt_alarm.flags);
+ 
+@@ -86,7 +91,11 @@
+ 
+ 	g_wmt_alarm.alarm_sec = sec;
+ 	kt = ktime_set(g_wmt_alarm.alarm_sec, 0);
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
+ 	alarm_start_timer(&g_wmt_alarm.alarm_timer, kt, true);
++#else
++	alarm_start_relative(&g_wmt_alarm.alarm_timer, kt);
++#endif
+ 	g_wmt_alarm.alarm_state = WMT_ALARM_STATE_ENABLE;
+ 
+ 	pr_info("[wmt_alarm] alarm timer enabled timeout=[%d]", g_wmt_alarm.alarm_sec);
+--- a/drivers/misc/mediatek/connectivity/common/debug_utility/connsys_debug_utility.c
++++ b/drivers/misc/mediatek/connectivity/common/debug_utility/connsys_debug_utility.c
+@@ -556,7 +556,11 @@
+ 	ktime_t kt;
+ 
+ 	kt = ktime_set(gDev.log_alarm.alarm_sec, 0);
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
+ 	alarm_start_timer(&gDev.log_alarm.alarm_timer, kt, true);
++#else
++	alarm_start_relative(&gDev.log_alarm.alarm_timer, kt);
++#endif
+ 
+ 	pr_debug("[connsys_log_alarm] alarm timer enabled timeout=[%d]", gDev.log_alarm.alarm_sec);
+ 	return 0;
+@@ -695,7 +699,11 @@
+ 
+ 	spin_lock_irqsave(&gDev.log_alarm.alarm_lock, gDev.log_alarm.flags);
+ 	kt = ktime_set(gDev.log_alarm.alarm_sec, 0);
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
+ 	alarm_start_timer(&gDev.log_alarm.alarm_timer, kt, true);
++#else
++	alarm_start_relative(&gDev.log_alarm.alarm_timer, kt);
++#endif
+ 	spin_unlock_irqrestore(&gDev.log_alarm.alarm_lock, gDev.log_alarm.flags);
+ 
+ }

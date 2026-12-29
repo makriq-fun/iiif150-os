@@ -6,6 +6,8 @@
 let
   kernelRev = "811c3c80dac368d5722957149e44071716e6ac20";
   kernelTag = "7.1-r0";
+  connRev = "3a1ea7694219eb2fd513f0e630f2a882eab5c86f";
+  begoniaRev = "58a4067127653d0c714ca81d208d0dd79f7c05ab";
   llvm = pkgs.llvmPackages_21;
 
   busyboxAarch64 =
@@ -23,6 +25,72 @@ let
     url = "https://gitlab.nura.eco/mt6785-mainline/linux/-/archive/${kernelRev}/linux-${kernelRev}.tar.gz";
     hash = kernelSrcHash;
   };
+
+  # MT6785 CONNSYS WMT/BTIF/gen4m vendor forward-port (mt6785-mainline MR !2)
+  mt6785ConnSrc = pkgs.fetchzip {
+    name = "mt6785-conn-${builtins.substring 0 8 connRev}";
+    url = "https://gitlab.postmarketos.org/minorum/linux/-/archive/${connRev}/linux-${connRev}.tar.gz?path=drivers/misc/mediatek";
+    extension = "tar.gz";
+    hash = "sha256-splXkbGNFP9e7WbjvvAoVP/KPIFd7XNZBqc+DzXhTE4=";
+  };
+
+  # Community MT6785 connectivity fixes + btmtk_wmt Bluetooth HCI driver (eyesblue/begonia-linux)
+  begoniaSrc = pkgs.fetchFromGitHub {
+    owner = "eyesblue";
+    repo = "begonia-linux";
+    rev = begoniaRev;
+    hash = "sha256-3mFKbFjsvEV4wbjkygn7zXju53N4A3NupRbe/TIc1z8=";
+  };
+
+  begoniaPatchDir = "${begoniaSrc}/packages/device/testing/linux-postmarketos-mediatek-mt6785";
+
+  begoniaConnPatches = map (name: "${begoniaPatchDir}/${name}") [
+    "0120-begonia-wifi-add-void-prototypes-for-clang.patch"
+    "0121-begonia-wifi-adapt-the-WMT-gen4m-forward-port-to-Lin.patch"
+    "0122-begonia-wifi-build-gen4m-with-a-single-station-inter.patch"
+    "0129-begonia-bt-Bluetooth-HCI-driver-over-the-vendor-WMT-.patch"
+    "0130-begonia-wifi-fix-WMT-teardown-and-init-failure-unwin.patch"
+    "0131-begonia-wifi-keep-the-CONN-power-domain-on-across-sy.patch"
+    "0135-begonia-wifi-set-the-WMT-STP-transport-at-module-ini.patch"
+    "0136-begonia-wifi-switch-the-CONN-power-domain-through-ru.patch"
+    "0137-pmdomain-mediatek-mt6785-keep-the-CONN-domain-defaul.patch"
+    "0138-begonia-wifi-abort-a-pending-station-scan-when-Wi-Fi.patch"
+    "0143-begonia-wifi-gen4m-check-broadcast-PN-per-key-index.patch"
+    "0144-begonia-connectivity-stop-BTIF-and-gen4m-ISR-log-spa.patch"
+    "0147-begonia-connectivity-do-not-use-trace_printk.patch"
+    "0148-begonia-connectivity-log-WMT-STP-info-messages-at-in.patch"
+    "0149-begonia-connectivity-do-not-report-unset-WMT-config-.patch"
+    "0150-begonia-connectivity-quiet-the-optional-consys-pin-m.patch"
+    "0151-begonia-connectivity-accept-an-explicit-WMT-power-on.patch"
+    "0152-begonia-connectivity-do-not-log-normal-WMT-steps-as-.patch"
+    "0172-begonia-connectivity-adapt-the-vendor-WMT-BTIF-gen4m.patch"
+    "0191-begonia-bt-report-the-controller-as-able-to-wake-the.patch"
+    "0200-begonia-wlan-gen4m-do-not-send-wireless-events-for-u.patch"
+    "0206-begonia-connectivity-WMT-thermal-zone-errors-and-log.patch"
+    "0219-begonia-wifi-gen4m-build-on-Linux-7.4.patch"
+    "0223-connectivity-wmt-skip-the-UTC-time-sync-when-the-con.patch"
+    "0251-misc-mediatek-connectivity-do-not-report-normal-stat.patch"
+    "0253-misc-mediatek-connectivity-pass-the-Wi-Fi-NVRAM-to-g.patch"
+    "0254-wifi-gen4m-accept-SAE-connect-requests-from-upstream.patch"
+    "0255-wifi-gen4m-implement-update_mgmt_frame_registrations.patch"
+    "0256-wifi-gen4m-do-not-reuse-a-stale-PMKID-after-external.patch"
+    "0257-wifi-gen4m-fix-two-kCFI-function-type-mismatches.patch"
+    "0258-wifi-gen4m-register-only-p2p0-at-probe-so-wlan0-can-.patch"
+    "0259-wifi-gen4m-accept-PSK-SHA256-clients-in-AP-mode.patch"
+    "0260-wifi-gen4m-hand-SAE-authentication-to-hostapd-in-tra.patch"
+    "0261-wifi-gen4m-advertise-hostapd-s-RSN-element-in-AP-mod.patch"
+    "0262-wifi-gen4m-advertise-hostapd-s-RSNXE-in-AP-mode.patch"
+    "0263-wifi-gen4m-use-cfg80211-s-world-rules-as-the-default.patch"
+    "0264-wifi-gen4m-schedule-NAPI-so-that-GRO-packets-are-not.patch"
+    "0265-wifi-gen4m-remove-the-group-keys-from-the-firmware-w.patch"
+    "0266-misc-mediatek-connectivity-turn-Wi-Fi-on-again-after.patch"
+    "0267-wifi-gen4m-do-not-reconnect-by-itself-after-a-chip-r.patch"
+    "0268-Bluetooth-btmtk_wmt-reset-the-HCI-device-once-the-ch.patch"
+    "0269-wifi-gen4m-stop-an-AP-on-wlan0-when-Wi-Fi-goes-away.patch"
+    "0270-wifi-gen4m-keep-wlan0-s-address-and-queues-when-Wi-F.patch"
+    "0274-misc-mediatek-connectivity-wmt-initialize-the-temper.patch"
+    "0276-misc-mediatek-connectivity-bt-send-a-packet-again-wh.patch"
+  ];
 
   # Standalone Device Tree build (fast, ~2s) compiled with `dtc -@` (/__symbols__
   # is required by MediaTek LK ufdt_apply_overlay) and wrapped in dt_table_header.
@@ -149,6 +217,16 @@ let
     dontFixup = true;
 
     postPatch = ''
+      # Import MT6785 CONNSYS WMT/BTIF/gen4m drivers and apply connectivity patch series
+      cp -r ${mt6785ConnSrc}/drivers/misc/mediatek drivers/misc/
+      chmod -R u+w drivers/misc/mediatek
+
+      patch -p1 < ${./patches/0001-misc-hook-up-mtk-wmt-fwport.patch}
+      for p in ${lib.concatMapStringsSep " " lib.escapeShellArg begoniaConnPatches}; do
+        patch -p1 < "$p"
+      done
+      patch -p1 < ${./patches/0002-connectivity-wmt-alarm-linux-7.1-compat.patch}
+
       cp ${dtsFile} arch/arm64/boot/dts/mediatek/mt6785-iiif150-r2022.dts
       if ! grep -q "mt6785-iiif150-r2022.dtb" arch/arm64/boot/dts/mediatek/Makefile; then
         echo 'dtb-$(CONFIG_ARCH_MEDIATEK) += mt6785-iiif150-r2022.dtb' >> arch/arm64/boot/dts/mediatek/Makefile

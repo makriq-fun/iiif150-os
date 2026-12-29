@@ -17,6 +17,7 @@
         default = ./nixos;
         hardware = ./nixos/hardware-configuration.nix;
         battery-guard = ./nixos/battery-guard.nix;
+        connectivity = ./nixos/connectivity.nix;
         host-usb-network = ./nixos/host-usb-network.nix;
         example = ./nixos/example-configuration.nix;
       };

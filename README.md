@@ -23,7 +23,8 @@ Turn an **IIIF150 R2022** smartphone (**MediaTek MT6785V/CD** Helio G95, 8-core 
 | **Display & Backlight** | Disabled | Intentionally powered off from early boot via `gpio-hog` in DTS (headless / broken-screen use) |
 | **Crash Logs (`pstore`)** | Working | `ramoops` at `0x4d010000` (via `CONFIG_CMDLINE`), preserved across reboots in `/var/log/pstore-prev/` |
 | **USB Host / OTG Hub** | Not ready | DTS currently forces `dr_mode = "peripheral"`. Host/OTG role switching and VBUS/PD hub support are not yet implemented or verified |
-| **Built-in Wi-Fi / BT / Modem** | Not supported | Proprietary MediaTek Connsys stack is not supported on mainline Linux 7.1 |
+| **Built-in Wi-Fi & Bluetooth** | Working | MediaTek MT6785 CONNSYS (`wmt_drv` + `wlan_gen4m` + `btmtk_wmt` from `mt6785-mainline` / `eyesblue/begonia-linux`); 2.4 & 5 GHz Wi-Fi (WPA2/WPA3) via NetworkManager + Bluetooth 5.2 (BR/EDR & BLE) via BlueZ. [`connectivity.nix`](nixos/connectivity.nix) extracts stock firmware on-device from `super/vendor` (`ro,noload`) and loads per-device RF NVRAM & factory BD_ADDR from `nvdata` (zero proprietary blobs in repo) |
+| **Cellular Modem** | Not supported | MediaTek cellular modem (`md1img` / CCCI) is not enabled |
 | **Battery Cell NTC Temp** | Uncalibrated | `battery-guard` monitors `MT6360` charger IC junction temp (`temp_jc`); `MT6359` battery NTC raw ADC is not yet calibrated to °C |
 
 ---
@@ -61,7 +62,7 @@ Out of 45 stock UFS partitions (`/dev/sdc`), **6 partitions** are modified:
 
 Stock Little Kernel enforces two strict checks before jumping to the kernel; violating either hangs LK in `while (1)`:
 
-1. **`reserved_memory_conflict_check`**: `/reserved-memory` **must** exist in the DTB, but must **not** declare fixed `reg` regions overlapping `mblock_reserve` (e.g., `ramoops@4d010000`). Solution: keep `/reserved-memory` empty in the DTS and pass `ramoops.*` parameters via `CONFIG_CMDLINE`.
+1. **`reserved_memory_conflict_check`**: `/reserved-memory` **must** exist in the DTB, and must **not** declare fixed `reg` regions overlapping `mblock_reserve` (e.g., `ramoops@4d010000` or `consys@ab000000` inside `mblock-20-md_mem_usage`). Dynamic `alloc-ranges` + `size` regions (such as `consys-reserve-memory` and `wifi-reserve-memory`) are safe; pass `ramoops.*` parameters via `CONFIG_CMDLINE`.
 2. **`ufdt_apply_overlay`**: The DTB **must** be compiled with `dtc -@` (to include `/__symbols__`), wrapped in an Android `dt_table_header`, and paired with a valid `empty.dtbo` flashed to the `dtbo` partition.
 3. **Boot current / battery level**: A standard 500 mA PC USB port cannot cover LK boot current spikes on a deeply discharged battery (causing a `MT65xx Preloader` boot loop). Keep the battery charged above ~3.8 V before flashing.
 

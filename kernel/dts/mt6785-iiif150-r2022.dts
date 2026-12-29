@@ -36,6 +36,28 @@
 		#address-cells = <2>;
 		#size-cells = <2>;
 		ranges;
+
+		/*
+		 * CONNSYS EMI carveout (4 MiB) and gen4m Wi-Fi DMA pool (3 MiB).
+		 * Dynamically allocated via alloc-ranges (matching stock Android DTB)
+		 * so Little Kernel's reserved_memory_conflict_check never hits a fixed
+		 * reg conflict with mblock_reserve (e.g. mblock-20-md_mem_usage at 0xa2000000).
+		 */
+		consys_reserved: consys-reserve-memory {
+			compatible = "mediatek,consys-reserve-memory";
+			no-map;
+			size = <0x00 0x400000>;
+			alignment = <0x00 0x1000000>;
+			alloc-ranges = <0x00 0x40000000 0x00 0x80000000>;
+		};
+
+		wifi_mem: wifi-reserve-memory {
+			compatible = "shared-dma-pool";
+			no-map;
+			size = <0x00 0x300000>;
+			alignment = <0x00 0x1000000>;
+			alloc-ranges = <0x00 0x40000000 0x00 0x80000000>;
+		};
 	};
 
 	/* fallback memory node matching stock 4.14; LK updates actual size */
@@ -49,6 +71,71 @@
 		compatible = "mediatek,scp";
 		status = "okay";
 		scp_sramSize = <0xc0000>;
+	};
+
+	soc {
+		btif: btif@1100c000 {
+			compatible = "mediatek,btif";
+			reg = <0 0x1100c000 0 0x1000>,
+			      <0 0x11000b80 0 0x80>,
+			      <0 0x11000c00 0 0x80>;
+			interrupts = <GIC_SPI 138 IRQ_TYPE_LEVEL_LOW>,
+				     <GIC_SPI 155 IRQ_TYPE_LEVEL_LOW>,
+				     <GIC_SPI 154 IRQ_TYPE_LEVEL_LOW>;
+			clocks = <&infracfg CLK_INFRA_BTIF>,
+				 <&infracfg CLK_INFRA_AP_DMA>;
+			clock-names = "btifc", "apdmac";
+			status = "okay";
+		};
+
+		wifi: wifi@18000000 {
+			compatible = "mediatek,wifi";
+			reg = <0 0x18000000 0 0x100000>;
+			interrupts = <GIC_SPI 322 IRQ_TYPE_LEVEL_LOW>;
+			power-domains = <&spm MT6785_POWER_DOMAIN_CONN>;
+			memory-region = <&wifi_mem>;
+			status = "okay";
+		};
+
+		consys: consys@18002000 {
+			compatible = "mediatek,mt6785-consys";
+			/*
+			 * The vendor WMT driver maps these by index
+			 * (CONSYS_BASE_ADDRESS_INDEX), in the stock order:
+			 * MCU config, TOP_RGU, INFRACFG_AO, SPM, CONN_HIF_ON,
+			 * TOP_MISC_OFF, MCU_CFG_ON, MCU_CIRQ, TOP_MISC_ON,
+			 * CONN_HIF_PDMA, AP2MD_PCCIF4, INFRA_AO_PERICFG.
+			 */
+			reg = <0 0x18002000 0 0x1000>,
+			      <0 0x10007000 0 0x0100>,
+			      <0 0x10001000 0 0x1000>,
+			      <0 0x10006000 0 0x1000>,
+			      <0 0x18007000 0 0x1000>,
+			      <0 0x180b1000 0 0x1000>,
+			      <0 0x180a3000 0 0x1000>,
+			      <0 0x180a5000 0 0x0800>,
+			      <0 0x180c1000 0 0x1000>,
+			      <0 0x18004000 0 0x1000>,
+			      <0 0x1024c000 0 0x0040>,
+			      <0 0x10003000 0 0x1000>;
+			/* BGF_EINT, WDT_EINT, conn2ap_sw_irq (stock order) */
+			interrupts = <GIC_SPI 321 IRQ_TYPE_LEVEL_LOW>,
+				     <GIC_SPI 78 IRQ_TYPE_LEVEL_LOW>,
+				     <GIC_SPI 323 IRQ_TYPE_EDGE_RISING>;
+			clocks = <&infracfg CLK_INFRA_CCIF4_AP>;
+			clock-names = "ccif";
+			power-domains = <&spm MT6785_POWER_DOMAIN_CONN>;
+			mediatek,btif = <&btif>;
+			memory-region = <&consys_reserved>;
+			/* the vendor driver looks the mt6359 regmap up by both names */
+			mediatek,pmic = <&pmic>;
+			pmic = <&pmic>;
+			/* A-die rails, switched by the vendor WMT power sequence */
+			vcn18-supply = <&mt6359_vcn18_ldo_reg>;
+			vcn33_1_wifi-supply = <&mt6359_vcn33_1_wifi_ldo_reg>;
+			vcn33_2_wifi-supply = <&mt6359_vcn33_2_wifi_ldo_reg>;
+			status = "okay";
+		};
 	};
 };
 
@@ -199,6 +286,14 @@
 			};
 		};
 	};
+};
+
+&mfg {
+	domain-supply = <&mt6359_vpu_buck_reg>;
+};
+
+&mfg_async {
+	domain-supply = <&mt6359_vgpu11_buck_reg>;
 };
 
 &mmc1 {
