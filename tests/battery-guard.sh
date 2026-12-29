@@ -19,6 +19,7 @@ echo Charging > "$chg/status"
 state="$RUN_ROOT/battery-guard.reason"
 status="$RUN_ROOT/battery-guard.status"
 guard=$1
+export NTC_SCRIPT=$2
 
 # Pause at 45 C, then lose the temperature sensor during the pause.
 echo 123 > "$adc/in_temp8_raw"
@@ -26,6 +27,7 @@ bash -eu "$guard"
 test "$(cat "$chg/constant_charge_voltage")" = 3900000
 test "$(cat "$chg/online")" = 0
 test "$(cat "$state")" = thermal
+grep -q 'temp_ntc_c=unknown' "$status"
 echo "Not charging" > "$chg/status"
 rm "$adc/in_temp8_raw"
 for sample in missing "" malformed 0 65536; do
@@ -74,3 +76,28 @@ test ! -e "$RUN_ROOT/poweroff"
 echo 0 > "$adc/in_voltage1_raw"
 bash -eu "$guard"
 test -e "$RUN_ROOT/poweroff"
+
+# Standalone estimation and guard integration, with reversed IIO enumeration.
+pmic="$SYS_ROOT/bus/iio/devices/iio:device7"
+mkdir "$pmic"
+echo MT6359 > "$pmic/name"
+echo batt_temp > "$pmic/in_temp1_label"
+echo bif_v > "$pmic/in_voltage8_label"
+echo 2550 > "$pmic/in_voltage8_raw"
+echo 750 > "$pmic/in_temp1_raw"
+bash "$NTC_SCRIPT" "$SYS_ROOT" | grep -q 'ntc_ohm=10000 temp_ntc_c=25.0'
+echo 2547 > "$pmic/in_voltage8_raw"
+echo 630 > "$pmic/in_temp1_raw"
+echo 3080 > "$adc/in_voltage4_raw"
+echo 800 > "$adc/in_voltage1_raw"
+echo 70 > "$adc/in_current5_raw"
+echo 1900 > "$adc/in_current5_scale"
+bash -eu "$guard"
+grep -q 'ibus_ua=133000 .*ntc_ohm=7887 temp_ntc_c=31.6' "$status"
+for invalid in 0 1 2547 4095 bad; do
+  echo "$invalid" > "$pmic/in_temp1_raw"
+  if bash "$NTC_SCRIPT" "$SYS_ROOT"; then exit 1; fi
+done
+echo 630 > "$pmic/in_temp1_raw"
+echo 1400 > "$pmic/in_voltage8_raw"
+if bash "$NTC_SCRIPT" "$SYS_ROOT"; then exit 1; fi

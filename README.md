@@ -25,7 +25,7 @@ Turn an **IIIF150 R2022** smartphone (**MediaTek MT6785V/CD** Helio G95, 8-core 
 | **USB Host / OTG Hub** | Not ready | DTS currently forces `dr_mode = "peripheral"`. Host/OTG role switching and VBUS/PD hub support are not yet implemented or verified |
 | **Built-in Wi-Fi & Bluetooth** | Working | MediaTek MT6785 CONNSYS (`wmt_drv` + `wlan_gen4m` + `btmtk_wmt` from `mt6785-mainline` / `eyesblue/begonia-linux`); 2.4 & 5 GHz Wi-Fi (WPA2/WPA3) via NetworkManager + Bluetooth 5.2 (BR/EDR & BLE) via BlueZ. [`connectivity.nix`](nixos/connectivity.nix) extracts stock firmware on-device from `super/vendor` (`ro,noload`) and loads per-device RF NVRAM & factory BD_ADDR from `nvdata` (zero proprietary blobs in repo) |
 | **Cellular Modem** | Not supported | MediaTek cellular modem (`md1img` / CCCI) is not enabled |
-| **Battery Cell NTC Temp** | Uncalibrated | `battery-guard` monitors `MT6360` charger IC junction temp (`temp_jc`); `MT6359` battery NTC raw ADC is not yet calibrated to °C |
+| **Battery Cell NTC Temp** | Factory estimate | [MT6359 battery temperature](docs/BATTERY.md) uses the stock NTC curve and measured VBIF. Telemetry only, pending independent verification. |
 
 ---
 

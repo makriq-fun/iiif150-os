@@ -39,7 +39,15 @@ sample() {
 vbat_uv=$(sample in_voltage4_raw 1250)
 vsys_uv=$(sample in_voltage3_raw 1250)
 vbus_uv=$(sample in_voltage1_raw 6250)
-ibus_ua=$(sample in_current5_raw 2500)
+# The driver reports a different IBUS scale at input limits below 400 mA.
+ibus_scale=unknown
+if [ -n "$ADC" ]; then
+  ibus_scale=$(cat "$ADC/in_current5_scale" 2>/dev/null || echo unknown)
+fi
+case "$ibus_scale" in
+  1900|2500) ibus_ua=$(sample in_current5_raw "$ibus_scale") ;;
+  *) ibus_ua=unknown ;;
+esac
 ibat_ua=$(sample in_current6_raw 2500)
 temp_raw=$(sample in_temp8_raw 1)
 temp_jc_c=unknown
@@ -130,9 +138,12 @@ echo "$reason" > "$STATE_FILE"
 chg_status=$(cat "$CHG/status" 2>/dev/null || echo Unknown)
 is_paused=0
 if [[ $vbus_present == 1 && $chg_status == "Not charging" ]]; then is_paused=1; fi
-printf 'ts=%s vbat_uv=%s vsys_uv=%s vbus_uv=%s ibus_ua=%s ibat_ua=%s temp_jc_c=%s vbus_present=%s paused=%s reason=%s status=%s cv_uv=%s error=%s\n' \
+# The stock curve is telemetry only. Keep charger protection independent.
+ntc_status=$("$BASH" "$NTC_SCRIPT" "$SYS_ROOT") ||
+  ntc_status="ntc_raw=unknown bif_raw=unknown ntc_ohm=unknown temp_ntc_c=unknown"
+printf 'ts=%s vbat_uv=%s vsys_uv=%s vbus_uv=%s ibus_ua=%s ibat_ua=%s temp_jc_c=%s vbus_present=%s paused=%s reason=%s status=%s cv_uv=%s error=%s %s\n' \
   "$(date -Iseconds)" "$vbat_uv" "$vsys_uv" "$vbus_uv" "$ibus_ua" "$ibat_ua" "$temp_jc_c" \
-  "$vbus_present" "$is_paused" "$reason" "$chg_status" "$cv_uv" "$error" > "$STATUS_FILE"
+  "$vbus_present" "$is_paused" "$reason" "$chg_status" "$cv_uv" "$error" "$ntc_status" > "$STATUS_FILE"
 
 if [ "$error" != none ]; then
   log "ERROR $error status=$chg_status reason=$reason"

@@ -15,6 +15,7 @@ let
 
     SYS_ROOT=/sys
     RUN_ROOT=/run
+    NTC_SCRIPT=${./battery-ntc.sh}
     log() { ${pkgs.util-linux}/bin/logger -t battery-guard -- "$*" || echo "$*" >&2; }
     poweroff_critical() { ${pkgs.systemd}/bin/systemctl poweroff; }
 

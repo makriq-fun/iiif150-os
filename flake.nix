@@ -91,7 +91,7 @@
         {
           empty-dtbo = k.emptyDtbo;
           battery-guard = pkgs.runCommand "check-battery-guard" {} ''
-            bash ${./tests/battery-guard.sh} ${./nixos/battery-guard.sh}
+            bash ${./tests/battery-guard.sh} ${./nixos/battery-guard.sh} ${./nixos/battery-ntc.sh}
             touch "$out"
           '';
           deploy = pkgs.runCommand "check-deploy" {} ''
