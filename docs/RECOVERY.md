@@ -48,6 +48,8 @@ Remember to remove `/boot/FORCE_RESCUE_TELNET` (and re-flash the standard harden
 
 ---
 
+> **Important:** Rolling back a NixOS generation only restores userspace and `/etc`. It does **not** roll back the kernel in the Android `boot` partition. Keep the previous kernel's `/lib/modules/<old-kver>` directory (preserved automatically by `scripts/install-modules.sh`) and a verified live dump of the previous `boot` partition so you can restore the exact matching kernel + modules + NixOS generation together.
+
 ## 2. Re-Flash Known-Good `boot.img` + `empty.dtbo` via BROM
 
 If a new kernel fails to boot or hangs in Little Kernel:

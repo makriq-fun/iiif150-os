@@ -1,8 +1,8 @@
-# IIIF150 R2022 — NixOS + Mainline-Based Linux 7.1 Hardware Port
+# IIIF150 R2022 — NixOS + Mainline-Based Linux 7.3 LTS Hardware Port
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Turn an **IIIF150 R2022** smartphone (**MediaTek MT6785V/CD** Helio G95, 8-core Cortex-A76/A55, 8 GiB RAM, 256 GiB UFS 2.1 — e.g. with a broken display) into a declarative **NixOS** headless ARM64 Linux server running a mainline-based **Linux 7.1.0** kernel.
+Turn an **IIIF150 R2022** smartphone (**MediaTek MT6785V/CD** Helio G95, 8-core Cortex-A76/A55, 8 GiB RAM, 256 GiB UFS 2.1 — e.g. with a broken display) into a declarative **NixOS** headless ARM64 Linux server running a mainline-based **Linux 7.3.11 LTS** kernel.
 
 > This repository is the **public hardware port** (kernel, Device Tree, initramfs, pure-Nix `boot.img` builder, and reusable NixOS modules). Keep your personal SSH keys, hostnames, services, and secrets in a **separate private flake** that imports this repository as an input.
 
@@ -12,14 +12,14 @@ Turn an **IIIF150 R2022** smartphone (**MediaTek MT6785V/CD** Helio G95, 8-core 
 
 | Component | Status | Notes |
 |---|---|---|
-| **Kernel** | Working | Mainline-based `Linux 7.1.0` (`aarch64`) from [`mt6785-mainline/linux`](https://gitlab.nura.eco/mt6785-mainline/linux) (`7.1-r0`, rev `811c3c80`) + custom [`mt6785-iiif150-r2022.dts`](kernel/dts/mt6785-iiif150-r2022.dts) |
-| **OS** | Working | Native **NixOS** (`aarch64-linux`) with `cgroup v2`, `eBPF`, `io_uring`, `overlayfs`, `nftables` |
-| **CPU** | Working | 8/8 cores (6x Cortex-A55 + 2x Cortex-A76) + `cpufreq` (`schedutil`) |
-| **Memory** | Working | 7.3 GiB RAM + `zram` (`lz4`) + 4 GiB swapfile |
-| **Storage** | Working | 256 GiB UFS 2.1 (`/dev/disk/by-partlabel/userdata`, ~229 GiB ext4 root) |
+| **Kernel** | Working | Mainline-based `Linux 7.3.11 LTS` (`aarch64`, release `7.3.11-iiif150-r1`) from [`masterxq/linux`](https://github.com/masterxq/linux/tree/7.3) (rev `a5fbce99`, official `v7.3.11` base `5e357b17`) + custom [`mt6785-iiif150-r2022.dts`](kernel/dts/mt6785-iiif150-r2022.dts) |
+| **OS** | Working | Native **NixOS** (`aarch64-linux`) with `cgroup v2`, `eBPF` (vmlinux + split module BTF), `io_uring`, `overlayfs`, `nftables`, `BBR`/`fq` |
+| **CPU** | Working | 8/8 cores (6x Cortex-A55 500–2000 MHz + 2x Cortex-A76 774–2050 MHz) + `cpufreq` (`schedutil`; full OPP range unlocked via `mediatek_cpufreq.cap{0,6}`) |
+| **Memory** | Working | 7.3 GiB RAM + `zram` (`zstd`/`lz4`) + 4 GiB swapfile |
+| **Storage** | Working | 256 GiB UFS 2.1 (`/dev/disk/by-partlabel/userdata`, ~229 GiB `ext4` or `btrfs` with subvolumes) |
 | **USB Networking & Console** | Working | USB Composite Gadget (`mtu3`, forced `dr_mode = "peripheral"`): **RNDIS** (`10.150.0.2/24`) + **ACM Serial** (`/dev/ttyGS0` / `/dev/ttyACM0`) |
 | **KVM & Docker** | Working | `/dev/kvm` initialized; native Docker (`overlay2` + systemd `cgroup v2`) |
-| **PMIC & Battery Guard** | Working | `MT6359` + `MT6360` ADC/Charger. [Battery guard](nixos/battery-guard.nix) sets and verifies a 3.90 V CV ceiling and requests a pause at 45 °C charger IC junction temperature (`temp_jc`). Missing critical samples block resume and appear as errors in `/run/battery-guard.status`. |
+| **PMIC & Battery Guard** | Working | `MT6359` (fixed AUXADC scale `4500/4096`) + `MT6360` ADC/Charger (fixed `TEMP_JC` scale/offset `raw * 1.05 - 80 °C`). [Battery guard](nixos/battery-guard.nix) sets and verifies the hardware CV ceiling and pauses at 45 °C charger IC junction temperature (`temp_jc`). Missing critical samples block resume and appear as errors in `/run/battery-guard.status`. |
 | **Display & Backlight** | Disabled | Intentionally powered off from early boot via `gpio-hog` in DTS (headless / broken-screen use) |
 | **Crash Logs (`pstore`)** | Working | `ramoops` at `0x4d010000` (via `CONFIG_CMDLINE`), preserved across reboots in `/var/log/pstore-prev/` |
 | **USB Host / OTG Hub** | Not ready | DTS currently forces `dr_mode = "peripheral"`. Host/OTG role switching and VBUS/PD hub support are not yet implemented or verified |
@@ -37,7 +37,7 @@ Stock MediaTek BootROM, Preloader, and Little Kernel (`lk`) are retained. Androi
 BootROM -> Preloader -> Little Kernel (lk)
                            ├── vbmeta / vbmeta_system / vbmeta_vendor (AVB disabled: flags=0x3)
                            ├── dtbo (valid empty.dtbo — disables stock 4.14 Android overlays)
-                           └── boot (Android v2 boot.img: Linux 7.1.0 + DTB + BusyBox initramfs)
+                           └── boot (Android v2 boot.img: Linux 7.3.11 LTS + DTB + BusyBox initramfs)
                                   ├── Brings up USB RNDIS (10.150.0.2) + ACM (/dev/ttyGS0)
                                   ├── Mounts UFS `userdata` (/dev/sdc44)
                                   └── switch_root -> /nix/var/nix/profiles/system/init (NixOS)
@@ -50,9 +50,9 @@ Out of 45 stock UFS partitions (`/dev/sdc`), **6 partitions** are modified:
 | `vbmeta` | `/dev/sdc6` | 8 MiB | Stock `vbmeta` patched with AVB `flags = 0x3` (verification + hashtree disabled) |
 | `vbmeta_system` | `/dev/sdc7` | 8 MiB | Stock `vbmeta_system` patched with AVB `flags = 0x3` |
 | `vbmeta_vendor` | `/dev/sdc8` | 8 MiB | Stock `vbmeta_vendor` patched with AVB `flags = 0x3` |
-| `boot` | `/dev/sdc36` | 32 MiB | Pure-Nix Android v2 `boot.img` (Linux 7.1 + initramfs + `dt_table` DTB) |
+| `boot` | `/dev/sdc36` | 32 MiB | Pure-Nix Android v2 `boot.img` (Linux 7.3.11 LTS + initramfs + `dt_table` DTB) |
 | `dtbo` | `/dev/sdc39` | 8 MiB | Valid `empty.dtbo` (prevents LK from applying stock 4.14 overlays) |
-| `userdata` | `/dev/sdc44` | ~229 GiB | NixOS root filesystem (`ext4`) |
+| `userdata` | `/dev/sdc44` | ~229 GiB | NixOS root filesystem (`ext4` or `btrfs`) |
 
 > **Never commit stock partition backups** (`nvram`, `nvdata`, `proinfo`, `persist`, `seccfg`, `lk.bin`, `preloader`) to Git — they contain unique device IMEIs, MAC addresses, serial numbers, and proprietary vendor binaries.
 
@@ -73,11 +73,11 @@ Stock Little Kernel enforces two strict checks before jumping to the kernel; vio
 Everything — kernel, modules, Device Tree, `empty.dtbo`, static `aarch64` BusyBox initramfs, and Android v2 `boot.img` — builds reproducibly via Nix with **zero proprietary blobs** and no `magiskboot` or stock `boot.img` required:
 
 ```bash
-# Build complete boot.img + empty.dtbo (cross-compiles Linux 7.1 with Clang 21 on x86_64 or natively on aarch64)
+# Build complete boot.img + empty.dtbo (cross-compiles Linux 7.3.11 LTS with Clang 21 on x86_64 or natively on aarch64)
 nix build .#boot-image
 
 # Build individual components
-nix build .#kernel          # Image, Image.gz, config, DTB, dtimg, lib/modules
+nix build .#kernel          # Image, Image.gz, config, kernel.release, DTB, dtimg, lib/modules
 nix build .#kernel-modules  # Standalone /lib/modules/<kver> tree (root:root)
 nix build .#device-tree     # mt6785-iiif150-r2022.dtb + .dtimg
 nix build .#empty-dtbo      # empty.dtbo
@@ -91,6 +91,16 @@ nix run .#patch-vbmeta -- backup/vbmeta.bin vbmeta_disabled.img
 nix run .#flash-brom -- boot result/boot.img result/empty.dtbo /path/to/preloader.bin
 nix run .#install-modules -- ./result root@10.150.0.2
 ```
+
+---
+
+## Future Linux 7.3.x LTS Upgrades
+
+1. Pin the new commit in [`kernel/default.nix`](kernel/default.nix) (`kernelVersion`, `kernelRev`, `kernelTag`, `kernelSrcHash`), and bump `CONFIG_LOCALVERSION` in [`kernel/config/iiif150-r2022_defconfig`](kernel/config/iiif150-r2022_defconfig) whenever an ABI-incompatible change is made so `/lib/modules/<kver>` stays isolated per build.
+2. Build `.#device-tree` first and inspect the decompiled DTB (`dtc -I dtb -O dts`) to confirm `/__symbols__`, dynamic `reserved-memory`, clean CONNSYS nodes (no merged `masterxq` CONNAC1 properties), and `mt6359_vcn33_[12]_ldo_reg` bounds.
+3. Build `.#kernel`, `.#kernel-modules`, `.#boot-image` and run `nix flake check`; verify the resulting `.config` and module release name match.
+4. Capture a live backup of `/dev/disk/by-partlabel/boot` before writing, install the new modules with `nix run .#install-modules` (syncs per-release, preserving older `/lib/modules/<old-kver>`), flash `boot.img` to `/dev/disk/by-partlabel/boot` with SHA256 readback verification (leaving `dtbo` untouched if it already holds `empty.dtbo`), and reboot.
+5. **Experimental features (deferred)**: `masterxq/linux` 7.3 includes MT6785 LVTS thermal data and `efuse`/`lvts` DT nodes (`disabled` by default) while `begonia-linux` also explores PSCI `cpu-off` (`0x00010001`). Do not enable LVTS thermal shutdown or PSCI idle states (especially never `cluster-off`) until board efuse calibration and stock ATF `CPU_SUSPEND` behavior are independently verified on the target phone.
 
 ---
 

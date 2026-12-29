@@ -1,6 +1,6 @@
 # From-Scratch Installation Guide (IIIF150 R2022)
 
-This guide walks through converting a stock **IIIF150 R2022** (MediaTek MT6785) to native **NixOS** on mainline-based **Linux 7.1.0**.
+This guide walks through converting a stock **IIIF150 R2022** (MediaTek MT6785) to native **NixOS** on mainline-based **Linux 7.3.11 LTS**.
 
 > **Warning:** Back up personal data separately. The partition dump below excludes `userdata`, which will be erased. Complete Step 1 before unlocking or writing anything to flash.
 
@@ -80,7 +80,7 @@ Unplug the USB cable for ~3 seconds, then hold **Power** for 3–5 seconds to bo
 
 ## Step 5: Configure Host PC USB RNDIS Networking & NAT
 
-Once Linux 7.1 boots into initramfs, the phone exposes a composite USB gadget:
+Once Linux 7.3 boots into initramfs, the phone exposes a composite USB gadget:
 - **RNDIS Ethernet** (`10.150.0.2/24`)
 - **ACM Serial Console** (`/dev/ttyACM0` on the host)
 
@@ -149,12 +149,13 @@ Once NixOS is running and reachable via SSH (`root@10.150.0.2`):
 
 ```bash
 # From this hardware repository, point at the private flake with your SSH key.
+# Pass NIX_FLAGS="--override-input iiif150 path:$PWD" when testing uncommitted or unpublished local port changes.
 target="../iiif150-r2022-server#nixosConfigurations.iiif150"
 ./scripts/deploy.sh root@10.150.0.2 test "$target"
 # Confirm a fresh SSH login works before making the configuration persistent.
 ./scripts/deploy.sh root@10.150.0.2 switch "$target"
 
-# Update Linux 7.1 kernel modules (owned by root:root):
+# Update Linux kernel modules (owned by root:root; syncs per-release so older kernels stay intact):
 nix build .#kernel-modules -o result-modules
 nix run .#install-modules -- ./result-modules root@10.150.0.2
 ```

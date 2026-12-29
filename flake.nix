@@ -1,5 +1,5 @@
 {
-  description = "Declarative NixOS hardware port & mainline-based Linux 7.1 kernel for IIIF150 R2022 (MediaTek MT6785)";
+  description = "Declarative NixOS hardware port & mainline-based Linux 7.3 LTS kernel for IIIF150 R2022 (MediaTek MT6785)";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -60,7 +60,7 @@
         };
         install-modules = {
           type = "app";
-          meta.description = "Install built Linux 7.1 kernel modules to the phone with root:root ownership";
+          meta.description = "Install built Linux kernel modules to the phone with root:root ownership (per-release, preserving older kernels)";
           program = toString (pkgs.writeShellScript "iiif150-install-modules" ''
             export PATH="${pkgs.lib.makeBinPath [ pkgs.rsync pkgs.openssh pkgs.coreutils ]}:$PATH"
             exec ${./scripts/install-modules.sh} "$@"
@@ -96,6 +96,10 @@
           '';
           deploy = pkgs.runCommand "check-deploy" {} ''
             bash ${./tests/deploy.sh} ${./scripts/deploy.sh}
+            touch "$out"
+          '';
+          install-modules = pkgs.runCommand "check-install-modules" {} ''
+            bash ${./tests/install-modules.sh} ${./scripts/install-modules.sh}
             touch "$out"
           '';
           initramfs = pkgs.runCommand "check-initramfs" {

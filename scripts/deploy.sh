@@ -18,7 +18,12 @@ case "$ACTION" in
 esac
 
 echo "Evaluating ${FLAKE_ATTR}..."
-DRV="$(nix eval --raw "${FLAKE_ATTR}.config.system.build.toplevel.drvPath")"
+NIX_EVAL_ARGS=()
+if [ -n "${NIX_FLAGS:-}" ]; then
+  # Optional extra flags for `nix eval` (e.g. NIX_FLAGS="--override-input iiif150 path:../iiif150-r2022-nixos")
+  read -r -a NIX_EVAL_ARGS <<< "$NIX_FLAGS"
+fi
+DRV="$(nix eval "${NIX_EVAL_ARGS[@]}" --raw "${FLAKE_ATTR}.config.system.build.toplevel.drvPath")"
 echo "Toplevel DRV: $DRV"
 
 DRY="$(nix-store --realise "$DRV" --dry-run 2>&1 || true)"

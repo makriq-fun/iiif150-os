@@ -9,7 +9,9 @@ ssh root@10.150.0.2 'bash -s' < nixos/battery-ntc.sh
 Battery Guard also reports `ntc_raw`, `bif_raw`, `ntc_ohm` and `temp_ntc_c` in
 `/run/battery-guard.status`. It reports `unknown` if the reference, sensor or
 lookup fails. The charger protection thresholds still use the MT6360 junction
-temperature (`temp_jc_c`). Do not interpret that channel as cell temperature.
+temperature (`temp_jc_c`, computed as `raw * 1.05 - 80 °C`, matching the MT6360
+datasheet and `begonia-linux` patch 0205 where IIO reports `scale=1050` m°C and
+`offset=-76.190476` LSB). Do not interpret that channel as cell temperature.
 
 ## Factory conversion
 
