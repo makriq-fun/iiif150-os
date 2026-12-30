@@ -66,6 +66,7 @@ let
     "0151-begonia-connectivity-accept-an-explicit-WMT-power-on.patch"
     "0152-begonia-connectivity-do-not-log-normal-WMT-steps-as-.patch"
     "0172-begonia-connectivity-adapt-the-vendor-WMT-BTIF-gen4m.patch"
+    "0190-mmc-mtk-sd-do-not-warn-about-command-timeouts-while-.patch"
     "0191-begonia-bt-report-the-controller-as-able-to-wake-the.patch"
     "0200-begonia-wlan-gen4m-do-not-send-wireless-events-for-u.patch"
     "0205-iio-adc-mt6360-fix-the-junction-temperature-scale-an.patch"
@@ -228,6 +229,7 @@ let
 
       patch -p1 < ${./patches/0001-misc-hook-up-mtk-wmt-fwport.patch}
       patch -p1 < ${./patches/0002-pmdomain-mt6785-conn-keep-default-off.patch}
+      patch -p1 < ${./patches/0003-regulator-mt6360-disable-sdcard-det.patch}
       for p in ${lib.concatMapStringsSep " " lib.escapeShellArg begoniaConnPatches}; do
         patch -p1 < "$p"
       done

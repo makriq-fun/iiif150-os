@@ -783,6 +783,8 @@
 				regulator-max-microvolt = <3600000>;
 				regulator-allowed-modes = <MT6360_OPMODE_NORMAL
 							   MT6360_OPMODE_LP>;
+				/* MT6360 SDCARD_DET_N interlock blocks LDO5 enable on R2022 */
+				mediatek,disable-sdcard-det;
 			};
 
 			ldo6 {
@@ -816,7 +818,8 @@
 
 &mmc1 {
 	bus-width = <4>;
-	cd-gpios = <&pio 8 GPIO_ACTIVE_HIGH>;
+	/* GPIO8 stays low regardless of tray/card state on R2022; use polling */
+	broken-cd;
 	max-frequency = <200000000>;
 
 	cap-sd-highspeed;
@@ -831,7 +834,7 @@
 	vqmmc-supply = <&mt6360_vmc_ldo_reg>;
 
 	pinctrl-names = "default", "state_uhs";
-	pinctrl-0 = <&mmc1_pins>, <&mmc1_pins_detect>;
+	pinctrl-0 = <&mmc1_pins>;
 	pinctrl-1 = <&mmc1_pins>;
 
 	status = "okay";

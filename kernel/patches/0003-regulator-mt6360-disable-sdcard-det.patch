@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: makriq <141617622+makriq@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 19:12:00 +0300
+Subject: [PATCH] regulator: mt6360: allow disabling LDO5 SDCARD_DET interlock
+ via DT
+
+On IIIF150 R2022, MT6360 LDO5_CTRL1 (0x20c) resets with bit 6
+(SDCARD_DET_EN, 0x40) enabled, and the PMIC's hardware SDCARD_DET_N
+interlock keeps LDO5 (VMCH) off even when the regulator is enabled by
+the MMC host driver.
+
+Add an opt-in "mediatek,disable-sdcard-det" boolean property on the
+ldo5 node to clear bit 6 of LDO5_CTRL1 during probe, before consumers
+bind to the regulator.
+
+Signed-off-by: makriq <141617622+makriq@users.noreply.github.com>
+---
+--- a/drivers/regulator/mt6360-regulator.c
++++ b/drivers/regulator/mt6360-regulator.c
+@@ -27,6 +27,9 @@
+ 	MT6360_REGULATOR_MAX,
+ };
+ 
++#define MT6360_LDO5_CTRL1		0x20c
++#define MT6360_LDO5_SDCARD_DET_EN	BIT(6)
++
+ struct mt6360_irq_mapping {
+ 	const char *name;
+ 	irq_handler_t handler;
+@@ -428,6 +431,29 @@
+ 		const struct mt6360_regulator_desc *rdesc = mt6360_regulator_descs + i;
+ 		struct regulator_dev *rdev;
+ 
++		if (rdesc->desc.id == MT6360_REGULATOR_LDO5 &&
++		    pdev->dev.parent && pdev->dev.parent->of_node) {
++			struct device_node *reg_np =
++				of_get_child_by_name(pdev->dev.parent->of_node, "regulator");
++			struct device_node *ldo5_np =
++				reg_np ? of_get_child_by_name(reg_np, "ldo5") : NULL;
++			bool disable_sd_det =
++				ldo5_np && of_property_read_bool(ldo5_np, "mediatek,disable-sdcard-det");
++			of_node_put(ldo5_np);
++			of_node_put(reg_np);
++			if (disable_sd_det) {
++				ret = regmap_update_bits(mrd->regmap,
++							 MT6360_LDO5_CTRL1,
++							 MT6360_LDO5_SDCARD_DET_EN, 0);
++				if (ret) {
++					dev_err(&pdev->dev,
++						"Failed to disable LDO5 sdcard_det (%d)\n", ret);
++					return ret;
++				}
++				dev_info(&pdev->dev, "Disabled LDO5 hardware SDCARD_DET interlock\n");
++			}
++		}
++
+ 		rdev = devm_regulator_register(&pdev->dev, &rdesc->desc, &config);
+ 		if (IS_ERR(rdev)) {
+ 			dev_err(&pdev->dev, "Failed to register  %d regulator\n", i);
